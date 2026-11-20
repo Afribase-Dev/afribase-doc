@@ -1,0 +1,24 @@
+---
+title: Security
+description: How Afribase protects your data, and what you are responsible for.
+---
+
+## Your responsibilities
+
+- **Enable row level security** on every table reachable with the `anon` key, and write policies. See [Database → Row level security](/docs/guides/database#row-level-security).
+- **Keep the `service_role` key on servers.** Use environment variables, never source code.
+- **Mark secret app variables as secret** and use [secret files](/docs/guides/hosting/environment-variables#secret-files) for credential files.
+- **Restrict auth redirect URLs** to your own domains under **Authentication → Configuration**.
+- **Use private storage buckets** for anything that is not meant to be public, and hand out signed URLs.
+
+## What Afribase does
+
+- **Isolation:** every project has its own database, database user and service containers. Apps run in isolated containers on a private network per project; project Redis is reachable only from that network.
+- **Encryption:** traffic to `*.afribase.dev`, `api.useafribase.app` and custom domains is served over HTTPS. App environment variables are encrypted at rest; secret values are hidden until revealed.
+- **Accounts:** two-factor authentication for your Afribase account under **Settings**; SAML SSO for Krews on eligible plans.
+- **Zero-downtime deploys** never replace a healthy version with an unhealthy one.
+- **Base1 Watch** masks secrets, emails and phone numbers before storing events or sending anything to Base1, and the browser agent never records input values.
+
+## Reporting a vulnerability
+
+Please report security issues privately through [useafribase.app/security](https://useafribase.app/security) rather than in public forums.

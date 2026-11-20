@@ -1,0 +1,34 @@
+---
+title: Krews and members
+description: Organise projects, people and billing with Krews, roles and per-project access.
+---
+
+A **Krew** is an organisation on Afribase. It owns projects and domains, holds the plan and the bill, and has members. You can belong to several Krews; switch between them from the Krew switcher in the dashboard header. In the API, a Krew is an `organization` (`/api/organizations/:id`).
+
+## Members and roles
+
+Invite people under **Organization → Members**. They join through an invite link.
+
+| Role | Can do |
+| --- | --- |
+| `owner` | Everything, including billing and deleting the Krew. Exactly one owner. |
+| `admin` | Manage projects, members and settings |
+| `developer` | Work on projects: database, apps, deploys |
+| `billing` | Manage plan and payments |
+| `viewer` | Read only |
+
+The dashboard invite form offers **member** and **admin**; finer roles can be set through the API (`PATCH /api/organizations/:id/members/:memberId/role`).
+
+The number of members depends on the plan: 1 on Free, 2 on Basic, 5 on Pro, 15 on Team.
+
+## Per-project access
+
+Being in a Krew does not automatically give access to every project. Under **Project Settings → Access** you can grant or revoke access for individual members (`GET/POST /api/projects/:id/access`, `DELETE /api/projects/:id/access/:userId`).
+
+## Transfer a project
+
+A project can be moved to another Krew you belong to with `POST /api/projects/:id/transfer`. Billing follows the new Krew.
+
+## Single sign-on
+
+Krews on plans with SSO can add SAML identity providers under **Organization → Settings → SSO**.

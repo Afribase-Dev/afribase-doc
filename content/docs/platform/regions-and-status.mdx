@@ -1,0 +1,35 @@
+---
+title: Regions and status
+description: Where projects run and how to check platform health.
+---
+
+## Regions
+
+When you create a project you pick a region:
+
+| Code | Location |
+| --- | --- |
+| `lagos-01` | Lagos, Nigeria (default) |
+| `nairobi-01` | Nairobi, Kenya |
+| `cape-town-01` | Cape Town, South Africa |
+| `cairo-01` | Cairo, Egypt |
+| `accra-01` | Accra, Ghana |
+
+<Callout type="warn">
+  The region is recorded on the project, but region-specific placement is still being rolled out: today projects are served from shared Afribase infrastructure regardless of the region chosen. If you have data-residency requirements, contact support before relying on a region.
+</Callout>
+
+## Status
+
+- `GET https://api.useafribase.app/api/public/status` returns the platform status as JSON.
+- `GET https://api.useafribase.app/health` is a simple liveness check.
+
+## Hostnames
+
+| Host | What it serves |
+| --- | --- |
+| `useafribase.app` | Dashboard |
+| `api.useafribase.app` | Management API, CLI downloads, Watch ingest |
+| `<ref>.afribase.dev` | Your project's data APIs |
+| `<app>-<id>.afribase.dev` | Your deployed apps |
+| `ssh.afribase.dev:2222` | SSH into apps (`afribase ssh`) |

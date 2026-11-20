@@ -1,0 +1,39 @@
+---
+title: API keys
+description: The anon and service_role keys, personal access tokens, and when to use each.
+---
+
+## Project keys
+
+Each project has two keys, both JSON Web Tokens, on **Project → API Keys** (or `GET /api/projects/:id/keys`):
+
+| Key | Where it belongs | Row level security |
+| --- | --- | --- |
+| `anon` | Browsers, mobile apps, anything public | Enforced. Requests act as an anonymous user, or as the signed-in user when a user token is sent |
+| `service_role` | Your servers, scripts, edge functions, CI | **Bypassed**. Full access to the project |
+
+Send a key on every request to the project URL:
+
+```bash
+curl 'https://your-project-ref.afribase.dev/rest/v1/todos?select=*' \
+  -H "apikey: your-anon-key" \
+  -H "Authorization: Bearer your-anon-key"
+```
+
+When a user is signed in, keep `apikey` as the anon key and put the user's access token in `Authorization`. The SDKs do this automatically.
+
+<Callout type="error" title="Keep service_role secret">
+  Anyone with the `service_role` key can read and change all data in the project. Never put it in frontend code, mobile apps or a public repository. On Afribase hosting, read it from `AFRIBASE_SERVICE_ROLE_KEY` instead of committing it.
+</Callout>
+
+## Personal access tokens
+
+The management API (`https://api.useafribase.app/api/...`) manages projects, apps and deploys. It takes **your** token as `Authorization: Bearer <jwt>`, the same one the dashboard and CLI use. The easiest way to get one for automation is `afribase login`; the token lives in `~/.afribase/config.yaml`, and CI can pass it as `AFRIBASE_ACCESS_TOKEN`. Tokens are short-lived and refreshed by the CLI.
+
+## Base1 Watch ingest keys
+
+Watch targets have their own write-only ingest keys (`abw_...`), shown once when you connect a target. They can only send events, so they may appear in browser code. See [Base1 Watch](/docs/guides/watch).
+
+## If a key leaks
+
+Remove it from the code and history, then contact support from the dashboard to rotate the project keys. For Watch, use **Rotate key** on the target.

@@ -1,0 +1,84 @@
+---
+title: Troubleshooting
+description: Fixes for the problems developers hit most often.
+---
+
+## Data
+
+<Accordions>
+<Accordion title="My query returns an empty array but the table has rows">
+Row level security is on and no policy allows the request. Add a `select` policy for the role you are using (see [Row level security](/docs/guides/database#row-level-security)), or test with the `service_role` key on a server to confirm.
+</Accordion>
+<Accordion title="insert(...).select() inserts nothing">
+In JS SDK 0.5.0 and Flutter 0.3.0, `.select()` after a write turns the request back into a read. Remove `.select()`: writes already return the new rows.
+</Accordion>
+<Accordion title="maybeSingle() returns an error when there are no rows">
+In 0.5.0 a zero-row `maybeSingle()` comes back as an error (HTTP 406). Use `.limit(1)` and read `data[0]` instead.
+</Accordion>
+<Accordion title="401 or 'invalid or missing API key'">
+Send both `apikey` and `Authorization: Bearer ...`. Check that the key belongs to this project and that you are calling `https://<ref>.afribase.dev`, not the dashboard URL.
+</Accordion>
+<Accordion title="Too many database connections">
+Each plan has a connection limit. Use the connection pooler (transaction mode) from **Database → Connection Pooling** for serverless or many short-lived connections.
+</Accordion>
+</Accordions>
+
+## Auth
+
+<Accordions>
+<Accordion title="Users are signed out when the Flutter app restarts">
+Pass an `authStorage` to `AfribaseClient` and call `await afribase.auth.initialize()` at start-up. See [Flutter SDK](/docs/sdks/flutter#persisting-the-session).
+</Accordion>
+<Accordion title="Storage calls in Flutter still act as anonymous after sign-in">
+`afribase.storage` keeps the token it saw on first use. Touch storage, functions and email only after sign-in.
+</Accordion>
+<Accordion title="The email code does not verify in Flutter">
+`verifyOtp` defaults to `type: 'sms'`. Pass `type: 'email'`.
+</Accordion>
+<Accordion title="OAuth redirects to the wrong place">
+Add your callback URL to the redirect URLs under **Authentication → Configuration** and pass the same value as `redirectTo`.
+</Accordion>
+</Accordions>
+
+## Deploys
+
+<Accordions>
+<Accordion title="Health check timed out">
+Listen on `0.0.0.0` and on `process.env.PORT` (or your language's equivalent). Make sure the health check path returns a status below 500 without needing auth.
+</Accordion>
+<Accordion title="Public repository will not build">
+Public repositories are cloned without credentials and must contain a Dockerfile. Connect GitHub through the GitHub App to use runtime detection without a Dockerfile.
+</Accordion>
+<Accordion title="My new environment variable is not visible">
+Variables apply on the next deploy. Trigger a deploy (`afribase apps deploy --app <app>`).
+</Accordion>
+<Accordion title="'This app looks for Redis but has none'">
+Your code uses a Redis client but `REDIS_URL` is not set. Add [Redis](/docs/guides/redis) on the app and redeploy, or set `REDIS_URL` to your own server.
+</Accordion>
+<Accordion title="The build was killed">
+Builds have 4 GB of memory and 30 minutes. Reduce parallelism in your build tool, or use a Dockerfile with a smaller build stage.
+</Accordion>
+</Accordions>
+
+## Domains
+
+<Accordions>
+<Accordion title="The domain stays pending">
+Check both records with the [DNS lookup tool](https://useafribase.app/domains/dns-lookup): the TXT at `_afribase-verify.<host>` and the CNAME to your app. Some providers append the zone automatically, so `_afribase-verify.www.example.com.example.com` is a common mistake. Then click **Verify**.
+</Accordion>
+<Accordion title="example.com has no certificate">
+Apex domains redirect to `www`. Serve the app on `www.example.com`.
+</Accordion>
+</Accordions>
+
+## Realtime
+
+<Accordions>
+<Accordion title="No realtime events arrive">
+Enable realtime in **Project Settings**, connect through `https://<ref>.afribase.dev` (not the `/p/<slug>` URL), and check that RLS lets the user read the rows you are listening to.
+</Accordion>
+</Accordions>
+
+## Still stuck?
+
+Ask in the [Developer Forum](https://useafribase.app/dashboard/forum) or use **Contact support** in the dashboard's account menu.

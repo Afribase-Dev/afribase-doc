@@ -1,0 +1,34 @@
+---
+title: FAQ
+description: Short answers to common questions about Afribase.
+---
+
+<Accordions>
+<Accordion title="Is Afribase compatible with Supabase?">
+The project APIs use the same open-source building blocks (PostgREST, GoTrue, Supabase storage and realtime, Deno edge runtime), so the HTTP APIs and query syntax match, and apps get `SUPABASE_*` environment variables. Use the Afribase SDKs for the best fit; the dashboard can import an existing Supabase project under **Database → Migrations**.
+</Accordion>
+<Accordion title="Which SDKs exist?">
+JavaScript/TypeScript (`@afribase/afribase-js` 0.5.0) and Dart/Flutter (`afribase` 0.3.0). A Python package (`afribase` 0.3.0) also exists. There are no official Swift, Kotlin or Go SDKs; use the REST API from those languages.
+</Accordion>
+<Accordion title="Can I connect to Postgres directly?">
+Yes. Use the **Connect** button on the project page for the connection string, or the pooler for many short-lived connections. Deployed apps get `DATABASE_URL` automatically.
+</Accordion>
+<Accordion title="Which git providers are supported?">
+GitHub, through the Afribase GitHub App. Any public git repository with a Dockerfile, and prebuilt images, also work.
+</Accordion>
+<Accordion title="Do I need a Dockerfile?">
+No. Without one, Afribase detects the runtime and generates a Dockerfile. See [Builds](/docs/guides/hosting/builds).
+</Accordion>
+<Accordion title="How do I pay?">
+Through Flutterwave checkout: card, bank transfer or USSD. See [Billing](/docs/platform/billing-and-limits).
+</Accordion>
+<Accordion title="Does Base1 own the code it writes?">
+The code is yours. Download it from the session, sync it with `base1 pull`, or push it to your own GitHub repository.
+</Accordion>
+<Accordion title="Will Base1 Watch change my production app on its own?">
+No. At every autonomy level, merging and deploying need a person to approve.
+</Accordion>
+<Accordion title="Is there point-in-time recovery?">
+Not yet. Daily backups with plan-based retention, plus on-demand backups, are available.
+</Accordion>
+</Accordions>

@@ -1,0 +1,18 @@
+---
+title: Changelog
+description: Notable changes to Afribase products, SDKs and these docs.
+---
+
+## November 2026
+
+- **Base1 Watch v2 (beta)**: codebase map (Understand), platform and UX signals (Observe), ranked findings with the introducing change (Judge), and fixes with approval, preview deploys, verification and rollbacks (Act). Fixes can be shipped through your CI, by redeploying an Afribase app, or over SSH to your own server.
+- **JS SDK 0.5.0**: UX signals in `initWatch` (rage clicks, dead clicks, form abandonment, errors after actions, navigation loops, slow interactions).
+- **Mosi build engine**: Afribase's own build and run engine with per-step build cache, shared base images and a package cache.
+- **Redis add-on (beta)**: one click adds a private Redis 7 to an app, injected as `REDIS_URL`.
+- **New documentation site** with SDK and API references.
+
+## Earlier
+
+- **JS SDK 0.4.0**: `initWatch` browser agent for Base1 Watch.
+- **Flutter SDK 0.3.0**: `authStorage` for persisted sessions, `auth.initialize()`, `deleteUser`.
+- **CLI**: browser device login, `apps` commands, `db push/pull/seed`, `migration` commands, `ssh`, and the `base1` terminal agent.
