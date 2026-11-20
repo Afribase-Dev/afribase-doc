@@ -1,0 +1,38 @@
+@import 'tailwindcss';
+@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/preset.css';
+
+/* Afribase brand: neutral charcoal surfaces, emerald accent (matches the dashboard). */
+@theme {
+  --color-fd-primary: #059669;
+  --color-fd-primary-foreground: #ffffff;
+  --color-fd-ring: #10b981;
+}
+
+.dark {
+  --color-fd-background: #0f0f10;
+  --color-fd-foreground: #fafafa;
+  --color-fd-card: #141414;
+  --color-fd-card-foreground: #fafafa;
+  --color-fd-popover: #141414;
+  --color-fd-popover-foreground: #fafafa;
+  --color-fd-muted: #1a1a1b;
+  --color-fd-muted-foreground: #a0a0a0;
+  --color-fd-secondary: #1c1c1e;
+  --color-fd-secondary-foreground: #fafafa;
+  --color-fd-accent: #1f2a25;
+  --color-fd-accent-foreground: #34d399;
+  --color-fd-border: #2a2a2a;
+  --color-fd-primary: #10b981;
+  --color-fd-primary-foreground: #04120c;
+  --color-fd-ring: #34d399;
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+html > body[data-scroll-locked] {
+  margin-right: 0px !important;
+  --removed-body-scroll-bar-size: 0px !important;
+}
