@@ -1,6 +1,6 @@
 'use client';
 import { ThumbsDown, ThumbsUp } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 type Vote = 'yes' | 'no';
 
@@ -8,16 +8,15 @@ type Vote = 'yes' | 'no';
 // wire `onVote` to an analytics endpoint when one exists.
 export function Feedback({ page }: { page: string }) {
   const key = `afribase-docs-feedback:${page}`;
-  const [vote, setVote] = useState<Vote | null>(null);
-
-  useEffect(() => {
+  const [vote, setVote] = useState<Vote | null>(() => {
+    if (typeof window === 'undefined') return null;
     try {
       const saved = localStorage.getItem(key);
-      if (saved === 'yes' || saved === 'no') setVote(saved);
+      return saved === 'yes' || saved === 'no' ? saved : null;
     } catch {
-      /* storage unavailable */
+      return null;
     }
-  }, [key]);
+  });
 
   function onVote(v: Vote) {
     setVote(v);
