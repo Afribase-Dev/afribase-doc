@@ -1,0 +1,558 @@
+openapi: 3.0.3
+info:
+  title: Afribase Management API
+  version: "2026-11-20"
+  description: >
+    Manage projects, apps, deploys, environment variables, Redis, custom domains and edge functions.
+    Authenticate with your Afribase access token (the one the dashboard and CLI use) as
+    `Authorization: Bearer <token>`. This spec is maintained in the docs repo and was checked against
+    the orchestrator routes in services/orchestrator/internal/api/server.go; it supersedes the stale
+    docs/api/openapi.yaml in the backend repo.
+servers:
+  - url: https://api.useafribase.app
+    description: Production
+security:
+  - bearerAuth: []
+tags:
+  - name: Projects
+    description: Create, read and delete projects, and read their keys and usage.
+  - name: Database
+    description: Run SQL and inspect tables through the management API.
+  - name: Apps
+    description: Hosted apps (web services, workers, cron jobs).
+  - name: Deploys
+    description: Trigger deploys, read build logs and roll back.
+  - name: Environment
+    description: App environment variables and secret files.
+  - name: Redis
+    description: The one-click Redis add-on for an app.
+  - name: Domains
+    description: Custom domains for apps.
+  - name: Edge Functions
+    description: Deno functions served at /functions/v1/<slug> on the project URL.
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    ProjectId:
+      name: id
+      in: path
+      required: true
+      description: Project id (UUID).
+      schema: { type: string, format: uuid }
+    OrgId:
+      name: orgId
+      in: path
+      required: true
+      description: Krew (organization) id.
+      schema: { type: string, format: uuid }
+    AppId:
+      name: appId
+      in: path
+      required: true
+      description: App id or slug.
+      schema: { type: string }
+    DeployId:
+      name: deployId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    BuildId:
+      name: buildId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string, description: Human-readable message. }
+    CreateProjectRequest:
+      type: object
+      required: [name, databasePassword]
+      properties:
+        name: { type: string, minLength: 3, maxLength: 100 }
+        description: { type: string }
+        region: { type: string, example: lagos-01 }
+        databasePassword: { type: string, minLength: 8, description: Password for the project's database user. }
+        enableDataApi: { type: boolean, description: Expose tables over the REST API. }
+        enableRls: { type: boolean, description: Enable row level security on new tables. }
+        kind: { type: string, enum: [backend, hosting], default: backend }
+    ProjectKeys:
+      type: object
+      properties:
+        anon_key: { type: string, description: Public key, row level security enforced. }
+        service_key: { type: string, description: Secret key that bypasses row level security. Server-side only. }
+        postgrest_url: { type: string }
+    QueryRequest:
+      type: object
+      required: [query]
+      properties:
+        query: { type: string, example: "select count(*) from public.todos" }
+    CreateAppRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        slug: { type: string }
+        type: { type: string, enum: [web, worker, cron], default: web }
+        source: { type: string, enum: [git, image], default: git }
+        repoUrl: { type: string, format: uri, description: Public repository URL (must contain a Dockerfile). }
+        repoFullName: { type: string, example: acme/api, description: Repository from a GitHub App connection. }
+        gitConnectionId: { type: string }
+        imageRef: { type: string, description: Prebuilt image when source is image. }
+        branch: { type: string, default: main }
+        rootDir: { type: string }
+        dockerfilePath: { type: string, default: Dockerfile }
+        autoDeploy: { type: boolean, default: true }
+        port: { type: integer, minimum: 1, maximum: 65535, default: 8080 }
+        healthCheckPath: { type: string, default: / }
+        startCommand: { type: string }
+        buildCommand: { type: string }
+        preDeployCommand: { type: string }
+        cronSchedule: { type: string, description: Required for cron apps. }
+        runtime:
+          type: string
+          enum: [docker, node, python, go, ruby, php, java, rust, dotnet, elixir, deno, flutter, dart, static]
+          description: Detected when omitted.
+        instances: { type: integer, minimum: 1, maximum: 10, default: 1 }
+        memoryMb: { type: integer, minimum: 128, maximum: 8192, default: 512 }
+        cpuMillis: { type: integer, minimum: 100, maximum: 8000, default: 500 }
+        includedPaths: { type: array, items: { type: string } }
+        ignoredPaths: { type: array, items: { type: string } }
+        diskEnabled: { type: boolean }
+        diskMountPath: { type: string }
+        diskSizeGb: { type: integer, minimum: 1, maximum: 100 }
+    TriggerDeployRequest:
+      type: object
+      properties:
+        commitSha: { type: string, description: Empty means the head of the app's branch. }
+        imageRef: { type: string, description: Deploy a prebuilt image and skip the build. }
+    Deploy:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [queued, building, deploying, live, failed, canceled, superseded] }
+        trigger: { type: string, enum: [push, manual, rollback] }
+        commitSha: { type: string }
+    SetEnvRequest:
+      type: object
+      required: [key]
+      properties:
+        key: { type: string, minLength: 1, maxLength: 255 }
+        value: { type: string }
+        isSecret: { type: boolean, default: false }
+    SetEnvBulkRequest:
+      type: object
+      required: [vars]
+      properties:
+        vars:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: { $ref: "#/components/schemas/SetEnvRequest" }
+    AddDomainRequest:
+      type: object
+      required: [domain]
+      properties:
+        domain: { type: string, example: www.example.com }
+        appId: { type: string, format: uuid, description: App to serve on this domain. }
+    CreateFunctionRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        slug: { type: string }
+        entryPoint: { type: string, default: index.ts }
+        verifyJwt: { type: boolean, default: true }
+        body: { type: string, format: byte, description: Source code, base64-encoded. }
+        importMap: { type: string, format: byte, description: Import map JSON, base64-encoded. }
+    UpdateFunctionRequest:
+      type: object
+      properties:
+        verifyJwt: { type: boolean }
+        body: { type: string, format: byte }
+        importMap: { type: string, format: byte }
+paths:
+  /api/projects:
+    get:
+      tags: [Projects]
+      summary: List projects
+      description: Projects the signed-in user can access.
+      responses:
+        "200": { description: A list of projects. }
+  /api/organizations/{orgId}/projects:
+    post:
+      tags: [Projects]
+      summary: Create a project
+      description: Creates a project in a Krew. Provisioning continues in the background.
+      parameters: [{ $ref: "#/components/parameters/OrgId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateProjectRequest" }
+      responses:
+        "201": { description: Project created. }
+        "400": { description: Invalid input, or the plan's project limit was reached (project_limit_reached). }
+        "404": { description: Krew not found. }
+        "409": { description: A project with this name already exists. }
+  /api/projects/{id}:
+    get:
+      tags: [Projects]
+      summary: Get a project
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      responses:
+        "200": { description: The project. }
+        "404": { description: Not found or no access. }
+    delete:
+      tags: [Projects]
+      summary: Delete a project
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      responses:
+        "200": { description: Deleted. }
+  /api/projects/{id}/keys:
+    get:
+      tags: [Projects]
+      summary: Get project keys
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      responses:
+        "200":
+          description: The project's keys.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProjectKeys" }
+  /api/projects/{id}/usage:
+    get:
+      tags: [Projects]
+      summary: Get usage
+      description: Usage against the plan's limits. See also /usage/summary and /usage/estimate.
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      responses:
+        "200": { description: Usage figures. }
+  /api/projects/{id}/query:
+    post:
+      tags: [Database]
+      summary: Run SQL
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QueryRequest" }
+      responses:
+        "200": { description: Result rows. }
+        "400": { description: Invalid query. }
+  /api/projects/{id}/tables:
+    get:
+      tags: [Database]
+      summary: List tables
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      responses:
+        "200": { description: Tables with row counts and sizes. }
+  /api/projects/{id}/apps:
+    get:
+      tags: [Apps]
+      summary: List apps
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      responses:
+        "200": { description: Apps in the project. }
+    post:
+      tags: [Apps]
+      summary: Create an app
+      description: Creates an app and starts its first deploy.
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateAppRequest" }
+      responses:
+        "201": { description: App created. }
+        "400": { description: Invalid input or not allowed on the plan. }
+  /api/projects/{id}/apps/{appId}:
+    get:
+      tags: [Apps]
+      summary: Get an app
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }, { $ref: "#/components/parameters/AppId" }]
+      responses:
+        "200": { description: The app, including status (created, building, deploying, live, failed, suspended). }
+    put:
+      tags: [Apps]
+      summary: Update an app
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }, { $ref: "#/components/parameters/AppId" }]
+      responses:
+        "200": { description: Updated app. }
+    delete:
+      tags: [Apps]
+      summary: Delete an app
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }, { $ref: "#/components/parameters/AppId" }]
+      responses:
+        "200": { description: Deleted. }
+  /api/projects/{id}/apps/{appId}/logs:
+    get:
+      tags: [Apps]
+      summary: Read runtime logs
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { $ref: "#/components/parameters/AppId" }
+        - { name: tail, in: query, schema: { type: integer, default: 100 } }
+      responses:
+        "200": { description: The most recent log lines (a snapshot, not a stream). }
+  /api/projects/{id}/apps/{appId}/deploys:
+    get:
+      tags: [Deploys]
+      summary: List deploys
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }, { $ref: "#/components/parameters/AppId" }]
+      responses:
+        "200": { description: Deploy history. }
+    post:
+      tags: [Deploys]
+      summary: Trigger a deploy
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }, { $ref: "#/components/parameters/AppId" }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TriggerDeployRequest" }
+      responses:
+        "202":
+          description: The queued deploy.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Deploy" }
+  /api/projects/{id}/apps/{appId}/deploys/{deployId}:
+    get:
+      tags: [Deploys]
+      summary: Get a deploy
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { $ref: "#/components/parameters/AppId" }
+        - { $ref: "#/components/parameters/DeployId" }
+      responses:
+        "200":
+          description: The deploy.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Deploy" }
+  /api/projects/{id}/apps/{appId}/deploys/{deployId}/rollback:
+    post:
+      tags: [Deploys]
+      summary: Roll back to a deploy
+      description: Creates a new deploy (trigger rollback) that reuses the target deploy's image without rebuilding.
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { $ref: "#/components/parameters/AppId" }
+        - { $ref: "#/components/parameters/DeployId" }
+      responses:
+        "202": { description: The new deploy, queued. }
+        "400": { description: The target deploy has no image. }
+  /api/projects/{id}/apps/{appId}/builds/{buildId}/logs:
+    get:
+      tags: [Deploys]
+      summary: Get a build log
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { $ref: "#/components/parameters/AppId" }
+        - { $ref: "#/components/parameters/BuildId" }
+      responses:
+        "200": { description: The build log as text. }
+  /api/projects/{id}/apps/{appId}/builds/{buildId}/logs/stream:
+    get:
+      tags: [Deploys]
+      summary: Stream a build log
+      description: Server-sent events. A finished build sends its stored log in one event and closes.
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { $ref: "#/components/parameters/AppId" }
+        - { $ref: "#/components/parameters/BuildId" }
+      responses:
+        "200": { description: text/event-stream. }
+  /api/projects/{id}/apps/{appId}/env:
+    get:
+      tags: [Environment]
+      summary: List environment variables
+      description: Secret values are hidden; use the reveal endpoint.
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }, { $ref: "#/components/parameters/AppId" }]
+      responses:
+        "200": { description: Variables. }
+    put:
+      tags: [Environment]
+      summary: Set a variable
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }, { $ref: "#/components/parameters/AppId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetEnvRequest" }
+      responses:
+        "200": { description: Saved. Applies on the next deploy. }
+  /api/projects/{id}/apps/{appId}/env/bulk:
+    put:
+      tags: [Environment]
+      summary: Set many variables
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }, { $ref: "#/components/parameters/AppId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetEnvBulkRequest" }
+      responses:
+        "200": { description: Saved. }
+  /api/projects/{id}/apps/{appId}/env/{key}:
+    delete:
+      tags: [Environment]
+      summary: Delete a variable
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { $ref: "#/components/parameters/AppId" }
+        - { name: key, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Deleted. }
+  /api/projects/{id}/apps/{appId}/env/{key}/reveal:
+    get:
+      tags: [Environment]
+      summary: Reveal a secret value
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { $ref: "#/components/parameters/AppId" }
+        - { name: key, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The value. }
+  /api/projects/{id}/apps/{appId}/secret-files:
+    get:
+      tags: [Environment]
+      summary: List secret files
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }, { $ref: "#/components/parameters/AppId" }]
+      responses:
+        "200": { description: Files, mounted at /etc/secrets/<filename>. }
+    put:
+      tags: [Environment]
+      summary: Upload a secret file
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }, { $ref: "#/components/parameters/AppId" }]
+      responses:
+        "200": { description: Saved. Applies on the next deploy. }
+  /api/projects/{id}/apps/{appId}/redis:
+    get:
+      tags: [Redis]
+      summary: Get Redis status
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }, { $ref: "#/components/parameters/AppId" }]
+      responses:
+        "200": { description: Whether the app has Redis. }
+    post:
+      tags: [Redis]
+      summary: Add Redis
+      description: Adds a private Redis 7 (256 MB). REDIS_URL, REDIS_HOST, REDIS_PORT and REDIS_PASSWORD are injected on the next deploy.
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }, { $ref: "#/components/parameters/AppId" }]
+      responses:
+        "200": { description: Redis added. }
+        "400": { description: Not available for this app (for example, it has a persistent disk). }
+    delete:
+      tags: [Redis]
+      summary: Remove Redis
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }, { $ref: "#/components/parameters/AppId" }]
+      responses:
+        "200": { description: Removed; the data is deleted. }
+  /api/projects/{id}/apps/{appId}/redis/reveal:
+    get:
+      tags: [Redis]
+      summary: Reveal Redis credentials
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }, { $ref: "#/components/parameters/AppId" }]
+      responses:
+        "200": { description: Connection details. }
+  /api/projects/{id}/domains:
+    get:
+      tags: [Domains]
+      summary: List custom domains
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      responses:
+        "200": { description: Domains with their DNS records and status (pending, verified, failed, active). }
+    post:
+      tags: [Domains]
+      summary: Add a custom domain
+      description: Returns the TXT and CNAME (or A, for apex domains) records to create. Requires a paid plan.
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AddDomainRequest" }
+      responses:
+        "201": { description: Domain added, pending verification. }
+  /api/projects/{id}/domains/{domainId}/verify:
+    post:
+      tags: [Domains]
+      summary: Verify a domain now
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { name: domainId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Current verification state (txtVerified, cnameVerified, lastCheckError). }
+  /api/projects/{id}/domains/{domainId}:
+    delete:
+      tags: [Domains]
+      summary: Remove a domain
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { name: domainId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Removed. }
+  /api/projects/{id}/functions:
+    get:
+      tags: [Edge Functions]
+      summary: List functions
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      responses:
+        "200": { description: Functions with status (active, inactive, deploying, failed). }
+    post:
+      tags: [Edge Functions]
+      summary: Create and deploy a function
+      parameters: [{ $ref: "#/components/parameters/ProjectId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateFunctionRequest" }
+      responses:
+        "201": { description: Function created; deployment continues in the background. }
+  /api/projects/{id}/functions/{functionId}:
+    get:
+      tags: [Edge Functions]
+      summary: Get a function
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { name: functionId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The function. }
+    put:
+      tags: [Edge Functions]
+      summary: Update a function
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { name: functionId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateFunctionRequest" }
+      responses:
+        "200": { description: Updated and redeployed. }
+    delete:
+      tags: [Edge Functions]
+      summary: Delete a function
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { name: functionId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Deleted. }
+  /api/projects/{id}/functions/{functionId}/logs:
+    get:
+      tags: [Edge Functions]
+      summary: Read function logs
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { name: functionId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Recent output. }

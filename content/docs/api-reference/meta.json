@@ -1,0 +1,14 @@
+{
+  "title": "API reference",
+  "pages": [
+    "index",
+    "projects",
+    "database",
+    "apps",
+    "deploys",
+    "environment",
+    "redis",
+    "domains",
+    "edge-functions"
+  ]
+}
