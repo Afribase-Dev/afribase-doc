@@ -1,0 +1,118 @@
+---
+title: Quickstart
+description: Create a project, add a table and read it from JavaScript or Flutter in about five minutes.
+---
+
+<Steps>
+<Step>
+
+### Create an account and a project
+
+Sign up at [useafribase.app](https://useafribase.app). Open **Projects → New project**, then choose:
+
+- **Krew**: the organisation that owns and pays for the project.
+- **Name** and an optional description.
+- **Database password**: leave it empty to have one generated. Store it somewhere safe; you need it for direct Postgres connections.
+- **Region**: for example `lagos-01`.
+
+Provisioning takes a moment. When the project is ready, open **API Keys** and copy the **project URL** (`https://<ref>.afribase.dev`) and the **anon** key.
+
+</Step>
+<Step>
+
+### Create a table
+
+Open the **SQL Editor** and run:
+
+```sql
+create table public.todos (
+  id bigint generated always as identity primary key,
+  title text not null,
+  done boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+alter table public.todos enable row level security;
+
+-- Anyone holding the anon key may read todos. Tighten this for real data.
+create policy "todos are readable" on public.todos
+  for select using (true);
+
+insert into public.todos (title) values ('Read the Afribase docs'), ('Ship my app');
+```
+
+</Step>
+<Step>
+
+### Install an SDK
+
+<Tabs items={['JavaScript', 'Flutter']}>
+<Tab value="JavaScript">
+
+```bash
+npm install @afribase/afribase-js
+```
+
+</Tab>
+<Tab value="Flutter">
+
+```yaml title="pubspec.yaml"
+dependencies:
+  afribase: ^0.3.0
+```
+
+</Tab>
+</Tabs>
+
+</Step>
+<Step>
+
+### Query your data
+
+<Tabs items={['JavaScript', 'Flutter', 'curl']}>
+<Tab value="JavaScript">
+
+```ts
+import { createClient } from '@afribase/afribase-js';
+
+const afribase = createClient('https://your-project-ref.afribase.dev', 'your-anon-key');
+
+const { data, error } = await afribase.from('todos').select('*').order('id');
+console.log(data);
+```
+
+</Tab>
+<Tab value="Flutter">
+
+```dart
+import 'package:afribase/afribase.dart';
+
+final afribase = AfribaseClient('https://your-project-ref.afribase.dev', 'your-anon-key');
+
+final res = await afribase.from('todos').select('*').order('id').execute();
+print(res.data);
+```
+
+</Tab>
+<Tab value="curl">
+
+```bash
+curl 'https://your-project-ref.afribase.dev/rest/v1/todos?select=*&order=id' \
+  -H "apikey: your-anon-key" \
+  -H "Authorization: Bearer your-anon-key"
+```
+
+</Tab>
+</Tabs>
+
+</Step>
+<Step>
+
+### Next steps
+
+- Add sign-in with [Auth](/docs/guides/auth).
+- Write proper [row level security policies](/docs/guides/database#row-level-security).
+- [Deploy your app](/docs/guides/hosting) from GitHub.
+
+</Step>
+</Steps>

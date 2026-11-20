@@ -1,0 +1,23 @@
+{
+  "title": "Afribase",
+  "pages": [
+    "index",
+    "---Getting started---",
+    "getting-started/what-is-afribase",
+    "getting-started/quickstart",
+    "getting-started/core-concepts",
+    "---Guides---",
+    "...guides",
+    "---SDK reference---",
+    "sdks/javascript",
+    "sdks/flutter",
+    "---API reference---",
+    "...api-reference",
+    "---Platform---",
+    "...platform",
+    "---Help---",
+    "troubleshooting",
+    "faq",
+    "changelog"
+  ]
+}

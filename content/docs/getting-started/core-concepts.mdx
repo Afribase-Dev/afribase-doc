@@ -1,0 +1,59 @@
+---
+title: Core concepts
+description: Krews, projects, keys, apps, deploys and Base1 sessions - the vocabulary used across Afribase.
+---
+
+## Krew
+
+A **Krew** is an organisation: the people, the plan and the bill. Every project belongs to exactly one Krew. You can switch Krews from the header of the dashboard. The API calls a Krew an `organization`. See [Krews and members](/docs/platform/krews-and-members).
+
+## Project
+
+A **project** is a backend: its own Postgres database plus auth, storage, realtime and edge functions, served at
+
+```text
+https://<project-ref>.afribase.dev
+```
+
+| Path | Service |
+| --- | --- |
+| `/rest/v1` | Database REST API (PostgREST) |
+| `/graphql/v1` | GraphQL (pg_graphql) |
+| `/auth/v1` | Auth (GoTrue) |
+| `/storage/v1` | Storage |
+| `/realtime/v1/websocket` | Realtime |
+| `/functions/v1/<slug>` | Edge functions |
+| `/email/v1/<ref>` | Transactional email |
+
+A project has a **kind**: `backend` (the dashboard leads with the database) or `hosting` (it leads with apps). Both have the same features; the kind only changes which view opens first.
+
+Projects created before project refs existed are served under `https://api.useafribase.app/p/<slug>` instead. Realtime needs the `<ref>.afribase.dev` form.
+
+## Keys
+
+Each project has two keys, shown on **Project → API Keys**:
+
+| Key | Use it in | Row level security |
+| --- | --- | --- |
+| `anon` | Browsers and mobile apps | Enforced |
+| `service_role` | Servers, scripts, edge functions | **Bypassed** |
+
+Send the key in the `apikey` header and as `Authorization: Bearer <key>` (or the signed-in user's access token). The SDKs do this for you. Details in [API keys](/docs/platform/api-keys).
+
+The **management API** at `https://api.useafribase.app/api` is different: it manages projects and apps and takes your personal access token (`Authorization: Bearer <jwt>`), the same token the dashboard and CLI use.
+
+## App
+
+An **app** is something Afribase runs for you: a web service, a background worker or a cron job. Apps live inside a project, so they can use its database and keys, and are built from a git repository or a prebuilt image. Each app gets a URL like `https://<app>-<id>.afribase.dev` and can have [custom domains](/docs/guides/domains), [environment variables](/docs/guides/hosting/environment-variables) and [Redis](/docs/guides/redis).
+
+## Deploy
+
+A **deploy** is one release of an app. It moves through `queued → building → deploying → live`, or ends as `failed` or `canceled`. When a new deploy goes live, the previous one becomes `superseded`. Traffic only moves once the new version passes its health check, so a failed deploy never takes your app down. Any earlier deploy can be [rolled back to](/docs/guides/hosting/logs-and-rollbacks).
+
+## Base1 session
+
+A **session** is one conversation with [Base1](/docs/guides/base1), the AI builder. Base1 works in a sandbox with a live preview, keeps checkpoints you can roll back to, and **publishes** the result as an app in a project.
+
+## Plans and limits
+
+Your Krew's plan sets limits such as database size, storage, build minutes and whether custom domains are available. See [Billing and limits](/docs/platform/billing-and-limits).

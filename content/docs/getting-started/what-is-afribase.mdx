@@ -1,0 +1,31 @@
+---
+title: What is Afribase?
+description: A developer platform for African builders - backend, hosting and an AI builder in one place.
+---
+
+Afribase is a developer platform that combines three things you would otherwise assemble yourself:
+
+1. **A backend for every project.** Each project gets its own Postgres database, plus auth, storage, realtime and edge functions in front of it, reachable at `https://<project-ref>.afribase.dev`. The APIs follow the conventions of the Supabase ecosystem (PostgREST for data, GoTrue for auth), so existing knowledge and many tools carry over.
+2. **Hosting for your apps.** Connect a GitHub repository and Afribase builds and deploys it on every push, with zero-downtime cutover, rollbacks, environment variables, custom domains and an optional Redis.
+3. **Base1, the AI builder.** Describe what you want in the dashboard or the `base1` terminal agent; Base1 writes the code, runs a live preview, and publishes it as an app on your project. **Base1 Watch** then keeps an eye on the live app and proposes fixes for you to approve.
+
+## Who it is for
+
+- Developers who want a managed Postgres backend without running servers.
+- Teams that want git-based deploys with predictable pricing, billed in local payment methods.
+- Founders who want to go from an idea to a running app quickly with Base1.
+
+## How the pieces fit
+
+```text
+Krew (organisation, billing)
+ └── Project  ── https://<ref>.afribase.dev
+      ├── Database (Postgres)  ── /rest/v1
+      ├── Auth                 ── /auth/v1
+      ├── Storage              ── /storage/v1
+      ├── Realtime             ── /realtime/v1
+      ├── Edge Functions       ── /functions/v1
+      └── Apps (hosting)       ── deploys from git, domains, env vars, Redis
+```
+
+Continue with the [Quickstart](/docs/getting-started/quickstart) or read the [core concepts](/docs/getting-started/core-concepts).
