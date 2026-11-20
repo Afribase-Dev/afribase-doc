@@ -1,0 +1,187 @@
+---
+title: Flutter / Dart SDK
+description: Reference for the afribase Dart package 0.3.0 for Flutter and Dart apps.
+---
+
+The Dart package is called `afribase` (not `afribase_flutter`). It covers auth, database, storage, realtime, edge functions and email. It requires Dart 3 and Flutter 3.10 or newer.
+
+## Install
+
+```yaml title="pubspec.yaml"
+dependencies:
+  afribase: ^0.3.0
+```
+
+```dart
+import 'package:afribase/afribase.dart';
+```
+
+## Create a client
+
+There is no global singleton: create one `AfribaseClient` and share it (for example through your state management).
+
+```dart
+final afribase = AfribaseClient(
+  'https://your-project-ref.afribase.dev', // full URL, a bare ref is not accepted
+  'your-anon-key',
+  authStorage: MySecureAuthStorage(),       // optional, see below
+  autoRefreshToken: true,
+);
+
+// Restore a stored session once at start-up.
+await afribase.auth.initialize();
+```
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `afribaseUrl` (positional) | `String` | required | `https://<ref>.afribase.dev` |
+| `afribaseKey` (positional) | `String` | required | The project's `anon` key |
+| `headers` | `Map<String, String>` | `{}` | Extra headers on every request |
+| `authStorage` | `AfribaseAuthStorage?` | `null` | Without it the session is lost when the app restarts |
+| `autoRefreshToken` | `bool` | `true` | Refreshes the token before expiry |
+
+### Persisting the session
+
+Implement `AfribaseAuthStorage` with any secure store. The SDK ships only `MemoryAuthStorage`.
+
+```dart
+class MySecureAuthStorage implements AfribaseAuthStorage {
+  final _store = const FlutterSecureStorage(); // from flutter_secure_storage
+
+  @override
+  Future<String?> read(String key) => _store.read(key: key);
+
+  @override
+  Future<void> write(String key, String value) => _store.write(key: key, value: value);
+
+  @override
+  Future<void> delete(String key) => _store.delete(key: key);
+}
+```
+
+<Callout type="warn" title="Sign in before touching storage, functions or realtime">
+  `afribase.storage`, `afribase.functions`, `afribase.email` and `afribase.realtime` are created on first use and keep the access token they saw at that moment. Access them after sign-in (or after `initialize()` restored the session) so they send the user's token. `from()` and `rpc()` always read the current token.
+</Callout>
+
+## Auth
+
+Methods return an `AuthResponse` (`user`, `session`, `error`, `hasError`) and do not throw on HTTP errors.
+
+```dart
+final res = await afribase.auth.signInWithPassword(
+  email: 'ada@example.com',
+  password: 'a-strong-password',
+);
+if (res.hasError) print(res.error);
+```
+
+| Method | Notes |
+| --- | --- |
+| `signUp({email, phone, required password, data})` | `session` is null when email confirmation is required |
+| `signInWithPassword({email, phone, required password})` | |
+| `signInWithOtp({email, phone})` | Sends a magic link or code |
+| `verifyOtp({email, phone, required token, type = 'sms'})` | Pass `type: 'email'` or `'magiclink'` for email codes |
+| `signInWithOAuth({required provider, redirectTo, scopes})` | Returns the authorize URL as a `String`; open it with `url_launcher` |
+| `signInAnonymously()` | |
+| `resetPasswordForEmail(email, {redirectTo})` | |
+| `updateUser(Map<String, dynamic> attributes)` | e.g. `{'password': '...'}` |
+| `getSession()`, `getUser()` | Also available as `currentSession`, `currentUser` |
+| `setSession(accessToken, refreshToken)` | |
+| `refreshSession()` | |
+| `signOut()` | |
+| `onAuthStateChange((event, session) {})` | Returns an unsubscribe function. Events: `initialSession`, `signedIn`, `signedOut`, `tokenRefreshed`, `userUpdated` |
+| `deleteUser(userId, {shouldSoftDelete})` | Server only (`service_role` key). Throws on failure |
+
+## Database
+
+Queries must end with `.execute()`. The result is a `PostgrestResponse` with `data`, `error`, `count`, `statusCode` and `hasError`.
+
+```dart
+final res = await afribase
+    .from('posts')
+    .select('id, title')
+    .eq('published', true)
+    .order('created_at', ascending: false)
+    .limit(10)
+    .execute();
+
+if (!res.hasError) print(res.data);
+```
+
+**Operations:** `select([columns = '*', count])` (count is positional, e.g. `select('*', 'exact')`), `insert(values)`, `upsert(values, {onConflict, ignoreDuplicates})`, `update(values)`, `delete()`.
+
+**Filters:** `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `like`, `ilike`, `isFilter`, `inFilter`, `contains`, `containedBy`, `rangeGt`, `rangeGte`, `rangeLt`, `rangeLte`, `rangeAdjacent`, `overlaps`, `textSearch(column, query, {config, type})` (type is the raw operator: `fts`, `plfts`, `phfts` or `wfts`), `match`, `not`, `or`, `filter`.
+
+**Modifiers:** `order(column, {ascending, nullsFirst})`, `limit`, `range`, `single`, `maybeSingle`, `csv`.
+
+<Callout type="warn">As in the JS SDK, do not chain `.select()` after `insert`, `update`, `upsert` or `delete`: writes already return the affected rows.</Callout>
+
+RPC: `await afribase.rpc('search_products', {'term': 'shea'}).execute();`
+
+Modular style:
+
+```dart
+final res = await afribase.db('posts', [
+  select('*'),
+  eq('published', true),
+  order('created_at', ascending: false),
+  limit(10),
+]);
+```
+
+## Storage
+
+```dart
+final bucket = afribase.storage.from('avatars');
+
+await bucket.upload('user-1/avatar.png', bytes, contentType: 'image/png', upsert: true);
+
+final publicUrl = bucket.getPublicUrl('user-1/avatar.png');
+
+// Returns the server's signed path. Prefix it with your project URL + /storage/v1.
+final signedPath = await bucket.createSignedUrl('user-1/avatar.png', expiresIn: 60);
+
+final Uint8List file = await bucket.download('user-1/avatar.png');
+```
+
+File methods: `upload`, `update`, `download`, `list({path, limit, offset, sortBy, order, search})`, `remove(paths)`, `move`, `copy`, `createSignedUrl`, `createSignedUrls`, `getPublicUrl`. Bucket methods on `afribase.storage`: `listBuckets`, `getBucket`, `createBucket(id, {public, fileSizeLimit, allowedMimeTypes})`, `updateBucket`, `deleteBucket`, `emptyBucket`.
+
+## Realtime
+
+```dart
+final channel = afribase.channel('room-1')
+  ..onBroadcast('cursor', (msg) => print(msg))
+  ..onPostgresChanges(event: 'INSERT', schema: 'public', table: 'messages', callback: (p) => print(p))
+  ..onPresenceSync((state) => print(state))
+  ..subscribe();
+
+channel.sendBroadcast('cursor', {'x': 10, 'y': 20});
+channel.track({'user': 'ada'});
+
+afribase.removeChannel(channel);
+```
+
+## Edge functions
+
+```dart
+final res = await afribase.functions.invoke(
+  'hello-world',
+  body: {'name': 'Ada'},
+  method: 'POST',
+);
+print(res.data);
+```
+
+## Email
+
+```dart
+await afribase.email.send(
+  to: 'ada@example.com',
+  templateId: 'welcome',
+  templateVars: {'name': 'Ada'},
+);
+```
+
+## Clean up
+
+Call `afribase.dispose()` to close all realtime channels, and `afribase.auth.dispose()` to stop the token refresh timer, when the client is no longer needed.

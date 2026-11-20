@@ -1,0 +1,260 @@
+---
+title: JavaScript SDK
+description: Reference for @afribase/afribase-js 0.5.0, the client for browsers, Node.js and edge runtimes.
+---
+
+`@afribase/afribase-js` talks to your project's auth, database, storage, realtime, edge functions and email endpoints, and ships the Base1 Watch browser agent. Every method resolves to `{ data, error }` and never throws on an HTTP error; network failures still reject.
+
+## Install
+
+```bash
+npm install @afribase/afribase-js
+```
+
+The package has one dependency (`cross-fetch`). For realtime in Node.js, also install the optional `ws` package.
+
+## Create a client
+
+```ts
+import { createClient } from '@afribase/afribase-js';
+
+// Pass the full project URL...
+const afribase = createClient('https://your-project-ref.afribase.dev', 'your-anon-key');
+
+// ...or only the project ref; the SDK builds https://<ref>.afribase.dev for you.
+const same = createClient('your-project-ref', 'your-anon-key');
+```
+
+Find the project URL and the `anon` key on **Project → API Keys** in the dashboard.
+
+### Options
+
+<TypeTable
+  type={{
+    persistSession: { type: 'boolean', default: 'true', description: 'Store the session. Set false on servers so sign-ins are not kept between requests.' },
+    autoRefreshToken: { type: 'boolean', default: 'true', description: 'Refresh the access token 60 seconds before it expires.' },
+    storage: { type: 'SupportedStorage', default: 'globalThis.localStorage', description: 'Where the session is kept (getItem/setItem/removeItem, sync or async). Key: afribase.auth.token.' },
+    fetch: { type: 'typeof fetch', default: 'globalThis.fetch', description: 'Custom fetch implementation.' },
+    authUrl: { type: 'string', default: '<url>/auth/v1', description: 'Override the auth endpoint.' },
+    restUrl: { type: 'string', default: '<url>/rest/v1', description: 'Override the database REST endpoint.' },
+    storageUrl: { type: 'string', default: '<url>/storage/v1', description: 'Override the storage endpoint.' },
+    functionsUrl: { type: 'string', default: '<url>/functions/v1', description: 'Override the edge functions endpoint.' },
+    realtimeUrl: { type: 'string', default: '<url>', description: 'Base for the realtime socket; /realtime/v1/websocket is appended.' },
+  }}
+/>
+
+```ts
+const afribase = createClient('your-project-ref', 'your-anon-key', {
+  persistSession: false, // e.g. in an API route
+});
+```
+
+### Server-side usage
+
+On a server you can pass the project's `service_role` key instead of the anon key. It bypasses row level security, so never ship it to a browser or mobile app.
+
+```ts
+const admin = createClient(process.env.AFRIBASE_URL!, process.env.AFRIBASE_SERVICE_ROLE_KEY!, {
+  persistSession: false,
+});
+```
+
+Apps you deploy on Afribase get `AFRIBASE_URL`, `AFRIBASE_ANON_KEY` and `AFRIBASE_SERVICE_ROLE_KEY` injected automatically. See [Environment variables](/docs/guides/hosting/environment-variables).
+
+### Headers
+
+Every request sends `apikey: <key>` and `Authorization: Bearer <token>`, where the token is the signed-in user's access token, or the key itself when nobody is signed in.
+
+## Auth
+
+All methods live on `afribase.auth`.
+
+| Method | What it does |
+| --- | --- |
+| `signUp({ email?, phone?, password, options?: { data?, captchaToken? } })` | Create a user. Returns `{ data: { user, session } }`; `session` is `null` when email confirmation is on. |
+| `signInWithPassword({ email?, phone?, password })` | Sign in with a password. |
+| `signInWithOtp({ email?, phone?, options?: { shouldCreateUser?, data?, captchaToken? } })` | Send a magic link or one-time code. |
+| `verifyOtp({ email?, phone?, token, type })` | Verify a code. `type` is `'sms' \| 'email' \| 'signup' \| 'magiclink' \| 'recovery'`. |
+| `signInWithOAuth({ provider, options?: { redirectTo?, scopes?, queryParams? } })` | Builds the provider URL. Returns `{ data: { provider, url } }`; redirect the browser yourself. |
+| `signInAnonymously(options?)` | Create an anonymous user and session. |
+| `getSession()` | The current session from storage (no network call). |
+| `getUser(jwt?)` | Fetch the user from the server. |
+| `updateUser({ email?, phone?, password?, data? })` | Update the signed-in user. |
+| `resetPasswordForEmail(email, { redirectTo? })` | Send a password reset email. |
+| `refreshSession()` | Exchange the stored refresh token for a new session. |
+| `setSession({ access_token, refresh_token })` | Use tokens you obtained elsewhere. |
+| `signOut()` | Sign out and clear the stored session. |
+| `onAuthStateChange((event, session) => {})` | Listen for `INITIAL_SESSION`, `SIGNED_IN`, `SIGNED_OUT`, `TOKEN_REFRESHED`, `USER_UPDATED`. Returns `{ data: { subscription } }`. |
+| `admin.deleteUser(userId, { shouldSoftDelete? })` | Delete a user. Server only, needs the `service_role` key. |
+
+```ts
+const { data, error } = await afribase.auth.signInWithOAuth({
+  provider: 'github',
+  options: { redirectTo: 'https://example.com/auth/callback' },
+});
+if (data.url) window.location.href = data.url;
+```
+
+<Callout type="warn">
+  Not implemented in 0.5.0: `exchangeCodeForSession`/PKCE, `signInWithIdToken`, `signInWithSSO`, MFA methods and admin methods other than `deleteUser`.
+</Callout>
+
+## Database
+
+`afribase.from(table)` returns a query builder for the project's REST API (`/rest/v1/<table>`). Await it to run the request. The result is `{ data, error, count, status, statusText }`.
+
+```ts
+const { data, error } = await afribase
+  .from('posts')
+  .select('id, title, author:profiles(name)')
+  .eq('published', true)
+  .order('created_at', { ascending: false })
+  .limit(10);
+```
+
+**Operations:** `select(columns?, { count?, head? })`, `insert(values, { count?, defaultToNull? })`, `upsert(values, { onConflict?, ignoreDuplicates?, count? })`, `update(values, { count? })`, `delete({ count? })`.
+
+**Filters:** `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `like`, `ilike`, `is`, `in`, `contains`, `containedBy`, `textSearch(column, query, { type?: 'plain' | 'phrase' | 'websearch', config? })`, `not(column, operator, value)`, `or(filters, { foreignTable? })`, `filter(column, operator, value)`, `match(object)`.
+
+**Modifiers:** `order(column, { ascending?, nullsFirst?, foreignTable? })`, `limit(n)`, `range(from, to)`, `single()`, `maybeSingle()`, `csv()`, `geojson()`, `explain()`.
+
+<Callout type="warn" title="Do not chain .select() after a write">
+  In 0.5.0, `.select()` turns the request back into a read. Writes already return the affected rows (the SDK sends `Prefer: return=representation`), so use the result of `insert`, `update`, `upsert` or `delete` directly.
+
+```ts
+// Correct
+const { data: rows } = await afribase.from('todos').insert({ title: 'Ship docs' });
+
+// Wrong in 0.5.0: performs a SELECT and inserts nothing
+// await afribase.from('todos').insert({ title: 'Ship docs' }).select();
+```
+</Callout>
+
+### RPC
+
+Call a Postgres function with `rpc(fn, params?, { count?, get? })`:
+
+```ts
+const { data, error } = await afribase.rpc('search_products', { term: 'shea butter' });
+```
+
+### Functional style
+
+The package also exports composable operators:
+
+```ts
+import { db, select, eq, order, limit } from '@afribase/afribase-js';
+
+const { data } = await db(
+  afribase.from('posts'),
+  select('*'),
+  eq('published', true),
+  order('created_at', { ascending: false }),
+  limit(10),
+);
+```
+
+## Storage
+
+```ts
+const avatars = afribase.storage.from('avatars');
+
+// Upload (raw body). upsert: true overwrites an existing object.
+const { data, error } = await avatars.upload('user-1/avatar.png', file, {
+  contentType: 'image/png',
+  upsert: true,
+});
+
+// Public bucket URL (synchronous)
+const { data: { publicUrl } } = avatars.getPublicUrl('user-1/avatar.png');
+
+// Private bucket: time-limited link, expiresIn in seconds
+const { data: signed } = await avatars.createSignedUrl('user-1/avatar.png', 60);
+```
+
+| Bucket methods (`afribase.storage`) | File methods (`afribase.storage.from(bucket)`) |
+| --- | --- |
+| `listBuckets()` | `upload(path, body, { contentType?, cacheControl?, upsert? })` |
+| `getBucket(id)` | `update(path, body, options?)` |
+| `createBucket(id, { public?, fileSizeLimit?, allowedMimeTypes? })` | `download(path)` → `Blob` |
+| `updateBucket(id, options)` | `list(prefix?, { limit?, offset?, sortBy? })` |
+| `deleteBucket(id)` | `move(from, to)`, `copy(from, to)` |
+| `emptyBucket(id)` | `remove(paths[])` |
+| | `createSignedUrl(path, expiresIn, { download? })`, `createSignedUrls(paths, expiresIn)` |
+| | `getPublicUrl(path, { download? })` |
+
+## Realtime
+
+```ts
+const channel = afribase
+  .channel('room-1')
+  .on('broadcast', { event: 'cursor' }, (msg) => console.log(msg.payload))
+  .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (p) => console.log(p.new))
+  .on('presence', { event: 'sync' }, () => console.log(channel.presenceState_()))
+  .subscribe((status) => console.log(status));
+
+channel.send({ type: 'broadcast', event: 'cursor', payload: { x: 10, y: 20 } });
+channel.track({ user: 'ada', online_at: new Date().toISOString() });
+```
+
+`RealtimeChannel` methods: `on(...)`, `subscribe(cb?)`, `send({ type, event, payload })`, `track(payload)`, `untrack()`, `presenceState_()` (note the trailing underscore), `unsubscribe()`. Use `afribase.removeAllChannels()` to close everything.
+
+<Callout>Realtime is off for new projects. Turn it on under **Project Settings** before connecting. See [Realtime](/docs/guides/realtime).</Callout>
+
+## Edge functions
+
+```ts
+const { data, error } = await afribase.functions.invoke('hello-world', {
+  body: { name: 'Ada' },          // objects are sent as JSON
+  method: 'POST',                 // default
+  headers: { 'x-request-id': '42' },
+});
+```
+
+JSON responses are parsed; anything else is returned as text.
+
+## Email
+
+Send transactional email through your project's email settings:
+
+```ts
+await afribase.email.send({
+  to: 'ada@example.com',
+  subject: 'Welcome',
+  html: '<p>Thanks for signing up.</p>',
+});
+
+// Or use a template created in the dashboard
+await afribase.email.send({
+  to: 'ada@example.com',
+  template_id: 'welcome',
+  template_vars: { name: 'Ada' },
+});
+
+const { data: templates } = await afribase.email.listTemplates();
+```
+
+Options are snake_case: `to`, `template_id`, `template_vars`, `subject`, `html`, `from`, `from_name`.
+
+## Base1 Watch <Badge>Beta</Badge>
+
+`initWatch` is a standalone browser agent; it does not need `createClient`.
+
+```ts
+import { initWatch } from '@afribase/afribase-js';
+
+const watch = initWatch({
+  key: 'abw_your_ingest_key',
+  endpoint: 'https://api.useafribase.app/watch/ingest',
+  release: '1.4.2',
+  environment: 'production',
+});
+
+watch.captureError(new Error('Payment failed'), { screen: 'checkout' });
+```
+
+See [Base1 Watch](/docs/guides/watch) for every option and what is captured.
+
+## Types
+
+The package exports TypeScript types including `AfribaseClientOptions`, `Session`, `User`, `AuthChangeEvent`, `OAuthProvider`, `PostgrestResponse`, `PostgrestError`, `StorageBucket`, `StorageObject`, `RealtimePostgresChangesPayload`, `FunctionInvokeOptions`, `SendEmailOptions`, `WatchOptions` and `WatchClient`.
