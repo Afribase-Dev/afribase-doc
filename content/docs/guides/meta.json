@@ -1,0 +1,4 @@
+{
+  "title": "Guides",
+  "pages": ["database", "auth", "storage", "realtime", "edge-functions", "hosting", "domains", "redis", "email", "base1", "watch", "cli"]
+}

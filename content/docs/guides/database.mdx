@@ -1,0 +1,140 @@
+---
+title: Database
+description: A Postgres database for every project, with a REST API, SQL editor, migrations, backups and row level security.
+---
+
+Every project has its own Postgres database. You can reach it through the auto-generated REST API, GraphQL, the SDKs, the SQL editor in the dashboard, or a direct Postgres connection.
+
+<Callout>
+  Databases run on a shared Postgres server, one database per project, with limits set by your plan (database size and connections). See [Billing and limits](/docs/platform/billing-and-limits).
+</Callout>
+
+## Create tables
+
+Use **Table Editor** for a spreadsheet-style view, or **SQL Editor** to run any SQL:
+
+```sql
+create table public.products (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  price_kobo integer not null check (price_kobo >= 0),
+  created_at timestamptz not null default now()
+);
+```
+
+Extensions such as `vector`, `pg_trgm`, `pgcrypto`, `citext` and `uuid-ossp` can be enabled with `create extension if not exists <name> with schema public;`.
+
+## Query over REST
+
+The REST API at `/rest/v1/<table>` is generated from your schema by PostgREST and uses the PostgREST query syntax.
+
+<Tabs items={['JavaScript', 'Flutter', 'curl']}>
+<Tab value="JavaScript">
+
+```ts
+const { data, error } = await afribase
+  .from('products')
+  .select('id, name, price_kobo')
+  .gte('price_kobo', 100000)
+  .order('created_at', { ascending: false });
+
+// Insert returns the new rows; do not chain .select() after it.
+const { data: created } = await afribase
+  .from('products')
+  .insert({ name: 'Shea butter', price_kobo: 250000 });
+```
+
+</Tab>
+<Tab value="Flutter">
+
+```dart
+final res = await afribase
+    .from('products')
+    .select('id, name, price_kobo')
+    .gte('price_kobo', 100000)
+    .order('created_at', ascending: false)
+    .execute();
+
+await afribase.from('products').insert({'name': 'Shea butter', 'price_kobo': 250000}).execute();
+```
+
+</Tab>
+<Tab value="curl">
+
+```bash
+curl 'https://your-project-ref.afribase.dev/rest/v1/products?select=id,name,price_kobo&price_kobo=gte.100000&order=created_at.desc' \
+  -H "apikey: your-anon-key" \
+  -H "Authorization: Bearer your-anon-key"
+
+curl -X POST 'https://your-project-ref.afribase.dev/rest/v1/products' \
+  -H "apikey: your-anon-key" \
+  -H "Authorization: Bearer your-anon-key" \
+  -H "Content-Type: application/json" \
+  -H "Prefer: return=representation" \
+  -d '{"name": "Shea butter", "price_kobo": 250000}'
+```
+
+</Tab>
+</Tabs>
+
+Postgres functions are exposed under `/rest/v1/rpc/<name>` and through `afribase.rpc()`. A GraphQL endpoint is available at `/graphql/v1`.
+
+## Row level security
+
+Any table reachable with the `anon` key should have row level security (RLS) enabled, with policies that say who may do what. Without policies, an RLS-enabled table returns nothing to the `anon` key; without RLS, anyone with the key can read and write it.
+
+```sql
+alter table public.notes enable row level security;
+
+create policy "owners read their notes" on public.notes
+  for select using (auth.uid() = user_id);
+
+create policy "owners write their notes" on public.notes
+  for insert with check (auth.uid() = user_id);
+```
+
+`auth.uid()` is the id of the signed-in user making the request. Manage policies under **Authentication → Policies**. The `service_role` key bypasses RLS.
+
+## Run SQL from your tools
+
+The management API runs SQL on behalf of a signed-in Afribase user (your personal token, not a project key):
+
+```bash
+curl -X POST 'https://api.useafribase.app/api/projects/<project-id>/query' \
+  -H "Authorization: Bearer <your-access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{"query": "select count(*) from public.products"}'
+```
+
+## Migrations
+
+Migrations are recorded per project and shown under **Database → Migrations**. From the [CLI](/docs/guides/cli):
+
+```bash
+afribase migration new create_products      # writes afribase/migrations/<version>_create_products.sql
+afribase db push --dry-run                  # list pending local migrations
+afribase db push                            # apply them
+afribase db pull                            # dump the remote schema into a migration file
+afribase db seed                            # run afribase/seed.sql
+afribase migration list                     # compare local files with the project
+afribase db rollback                        # roll back the last migration
+```
+
+You can also apply a one-off migration with `afribase db apply --name add_index --sql "create index ..."` (or `--file`). Each migration runs in one transaction.
+
+## Direct connections
+
+Copy the connection details from the **Connect** button on the project page. Apps you deploy on Afribase receive them automatically as `DATABASE_URL` and `PG*` variables; see [Environment variables](/docs/guides/hosting/environment-variables). For many short-lived connections, use the connection pooler shown under **Database → Connection Pooling** (transaction mode).
+
+## Backups
+
+**Database → Backups** lists backups, lets you create one on demand, set a schedule and restore. Retention depends on your plan. Point-in-time recovery is not available.
+
+## More database features
+
+These exist in the API and dashboard; full guides are coming:
+
+- **Branches**: copies of the schema you can change without touching the live database (Pro plan and above).
+- **Cron jobs** and **background jobs** (`afribase jobs enqueue --name ... --payload '{}'`).
+- **Webhooks** on table changes, and **log drains** (webhook, S3, Loki, Datadog).
+- **Imports** from Supabase and Firebase under **Database → Migrations**.

@@ -1,0 +1,48 @@
+---
+title: Logs and rollbacks
+description: Read build and runtime logs, and roll back to any earlier deploy in seconds.
+---
+
+## Build logs
+
+Every deploy has a build log, visible under **Deploys → View deploy logs**. It streams live while the build runs (server-sent events at `GET /api/projects/<id>/apps/<app-id>/builds/<build-id>/logs/stream`). Lines starting with `==>` mark phases, for example:
+
+```text
+==> Starting container
+==> Waiting for a healthy response on /
+==> Health check passed in 2.4s
+==> Routing traffic to the new container
+==> Live at https://api-3f9c2a1b.afribase.dev
+```
+
+## Runtime logs
+
+The **Logs** tab shows what your app writes to stdout and stderr.
+
+```bash
+afribase apps logs --app <app-id> --tail 200
+```
+
+This is a snapshot of the most recent lines, not a live stream.
+
+## Roll back
+
+Open **Deploys**, pick an earlier deploy and choose **Rollback**, or:
+
+```bash
+afribase apps deploys --app <app-id>                    # find the deploy id
+afribase apps rollback --app <app-id> --deploy <deploy-id>
+```
+
+A rollback creates a **new** deploy with trigger `rollback` that reuses the old deploy's image, so nothing is rebuilt; it still goes through the health check before taking traffic. Environment variables are the current ones, not the ones from the old deploy.
+
+## Common failures
+
+| Symptom | Likely cause |
+| --- | --- |
+| Health check times out | The app listens on `localhost` or a port other than `PORT`, or the health path returns 5xx |
+| Exits right after start | Missing environment variable or start command; read the last log lines in the build log |
+| Build killed | Over the 4 GB build memory limit or the 30 minute timeout |
+| "This app looks for Redis but has none" | The code uses a Redis client but no `REDIS_URL` is set; add [Redis](/docs/guides/redis) |
+
+See also [Troubleshooting](/docs/troubleshooting).

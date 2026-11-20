@@ -1,0 +1,130 @@
+---
+title: Auth
+description: Sign users in with email and password, magic links, one-time codes, phone or OAuth providers.
+---
+
+Each project has its own auth server (GoTrue) at `https://<ref>.afribase.dev/auth/v1`. Users you create live in that project, separate from your Afribase account.
+
+## Configure
+
+Open **Authentication → Configuration** to set:
+
+- **Site URL** and **redirect URLs**: where users land after confirming an email or signing in with OAuth. Redirects to URLs not on the list are refused.
+- **Email**: sign-up on/off, auto-confirm, magic links, your own **SMTP** server (with a test button) and the **email templates**.
+- **Phone** sign-in, **anonymous** sign-in, **MFA** (TOTP) and **SAML SSO**.
+- **OAuth providers**: Google, GitHub, GitLab, Facebook, Apple, Twitter (X), Discord, Twitch, Slack, LinkedIn, Notion, Zoom, Bitbucket, Snapchat, Figma, Fly.io, WorkOS, Kakao, Keycloak and Azure AD, plus custom OAuth providers. Each needs the client id and secret from the provider.
+
+**Authentication → Users** lists users and lets you create, confirm, ban or delete them and resend emails.
+
+## Email and password
+
+<Tabs items={['JavaScript', 'Flutter', 'curl']}>
+<Tab value="JavaScript">
+
+```ts
+const { data, error } = await afribase.auth.signUp({
+  email: 'ada@example.com',
+  password: 'a-strong-password',
+  options: { data: { full_name: 'Ada Obi' } },
+});
+// data.session is null until the email is confirmed (unless auto-confirm is on)
+
+const { data: signedIn } = await afribase.auth.signInWithPassword({
+  email: 'ada@example.com',
+  password: 'a-strong-password',
+});
+```
+
+</Tab>
+<Tab value="Flutter">
+
+```dart
+await afribase.auth.signUp(
+  email: 'ada@example.com',
+  password: 'a-strong-password',
+  data: {'full_name': 'Ada Obi'},
+);
+
+final res = await afribase.auth.signInWithPassword(
+  email: 'ada@example.com',
+  password: 'a-strong-password',
+);
+```
+
+</Tab>
+<Tab value="curl">
+
+```bash
+curl -X POST 'https://your-project-ref.afribase.dev/auth/v1/signup' \
+  -H "apikey: your-anon-key" -H "Content-Type: application/json" \
+  -d '{"email": "ada@example.com", "password": "a-strong-password"}'
+
+curl -X POST 'https://your-project-ref.afribase.dev/auth/v1/token?grant_type=password' \
+  -H "apikey: your-anon-key" -H "Content-Type: application/json" \
+  -d '{"email": "ada@example.com", "password": "a-strong-password"}'
+```
+
+</Tab>
+</Tabs>
+
+## Magic links and one-time codes
+
+```ts
+// Sends a magic link (or a code, depending on your email template)
+await afribase.auth.signInWithOtp({ email: 'ada@example.com' });
+
+// If the user types the code instead of clicking the link:
+const { data } = await afribase.auth.verifyOtp({
+  email: 'ada@example.com',
+  token: '123456',
+  type: 'email',
+});
+```
+
+Phone works the same way with `phone` (E.164, for example `+2348012345678`) and `type: 'sms'`, once phone sign-in is enabled.
+
+<Callout type="warn">In Flutter, `verifyOtp` defaults to `type: 'sms'`. Pass `type: 'email'` for email codes.</Callout>
+
+## OAuth
+
+```ts
+const { data } = await afribase.auth.signInWithOAuth({
+  provider: 'google',
+  options: { redirectTo: 'https://example.com/auth/callback' },
+});
+window.location.href = data.url; // the SDK builds the URL; you redirect
+```
+
+In Flutter, `signInWithOAuth(provider: 'google', redirectTo: ...)` returns the URL as a `String`; open it with `url_launcher`. For mobile callbacks, configure **Authentication → Deep Linking**, which serves the `apple-app-site-association` and `assetlinks.json` files for your app.
+
+## Sessions
+
+The JS SDK stores the session in `localStorage` (or the `storage` you pass) and refreshes the access token automatically. Listen for changes:
+
+```ts
+const { data: { subscription } } = afribase.auth.onAuthStateChange((event, session) => {
+  if (event === 'SIGNED_OUT') showLogin();
+});
+
+// later
+subscription.unsubscribe();
+```
+
+Other methods: `getSession()`, `getUser()`, `updateUser({ password })`, `resetPasswordForEmail(email, { redirectTo })`, `refreshSession()`, `signInAnonymously()`, `signOut()`.
+
+In Flutter, pass an `authStorage` to `AfribaseClient` and call `await afribase.auth.initialize()` at start-up, otherwise users are signed out when the app restarts. See the [Flutter SDK](/docs/sdks/flutter#persisting-the-session).
+
+## Use the user in the database
+
+Requests made with a signed-in user's token run as that user, so `auth.uid()` in your [row level security policies](/docs/guides/database#row-level-security) returns their id.
+
+## Deleting users from a server
+
+```ts
+const admin = createClient(process.env.AFRIBASE_URL!, process.env.AFRIBASE_SERVICE_ROLE_KEY!, {
+  persistSession: false,
+});
+await admin.auth.admin.deleteUser('user-uuid');
+```
+
+Never expose the `service_role` key to a client.

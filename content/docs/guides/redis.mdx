@@ -1,0 +1,46 @@
+---
+title: Redis
+description: Add a private Redis to any app with one click; the connection is injected as REDIS_URL.
+---
+
+<Badge>Beta</Badge>
+
+The Redis add-on gives an app its own Redis 7 server, reachable only from your project's private network.
+
+## Add Redis
+
+Open the app, go to **Environment** and choose **Add Redis**. On the next deploy the app receives:
+
+| Variable | Example |
+| --- | --- |
+| `REDIS_URL` | `redis://default:<password>@afribase-redis:6379` |
+| `REDIS_HOST` | `afribase-redis` |
+| `REDIS_PORT` | `6379` |
+| `REDIS_PASSWORD` | generated |
+
+If you already set `REDIS_URL` yourself, yours wins.
+
+```ts
+import { createClient } from 'redis';
+
+const redis = createClient({ url: process.env.REDIS_URL });
+await redis.connect();
+await redis.set('greeting', 'hello');
+```
+
+From the API: `POST /api/projects/<project-id>/apps/<app-id>/redis` enables it, `GET` returns its status, `GET .../redis/reveal` returns the credentials and `DELETE` removes it.
+
+## Details
+
+- **Memory:** 256 MB, with the `noeviction` policy: when it is full, writes fail instead of silently dropping keys. Set TTLs on cache entries.
+- **Persistence:** append-only file on disk; data survives restarts and deploys.
+- **Access:** password protected and only reachable from your project's network. It has no public address, so connect from your deployed apps.
+- **Requirements:** Redis runs on Mosi, Afribase's build and run engine. Apps with a persistent disk enabled cannot have Redis yet.
+
+## Forgot to add it?
+
+If your code uses a common Redis client library but `REDIS_URL` is not set, and the deploy fails its health check, the build log says so: *This app looks for Redis but has none.* Add Redis and redeploy.
+
+## Remove Redis
+
+Choose **Remove Redis** on the app. The data is deleted; take what you need first.

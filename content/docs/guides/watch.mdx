@@ -1,0 +1,126 @@
+---
+title: Base1 Watch
+description: Watch a live app, turn errors and UX problems into ranked findings, and ship fixes you approve.
+---
+
+<Callout title="Beta" type="warn">Base1 Watch is in beta and may not be enabled for every account yet.</Callout>
+
+Base1 Watch keeps an eye on an app after it ships. It works in four steps:
+
+1. **Understand**: it reads your repository and builds a map of the app: stack, routes, screens, data models, features and main flows (sign-up, login, checkout, payment, upload...).
+2. **Observe**: it collects signals: errors, failed and slow requests and uptime from the browser agent; deploys, crashes and log errors from Afribase hosting; and UX signals such as rage clicks.
+3. **Judge**: it groups signals into **findings**, each with what happened, why Base1 thinks so, the evidence, the users affected, the code location and the change that introduced it, ranked by a 0-100 score.
+4. **Act**: Base1 proposes a fix as a pull request. Nothing is merged or deployed without a person approving it.
+
+## Connect an app
+
+Open your project, choose **Watch → Connect**, and give the target a name, the GitHub repository and branch, optional URLs to check for uptime, and (for apps hosted on Afribase) the app. Watch shows an **ingest key** once; copy it now. Rotate it at any time from the target settings.
+
+Apps hosted on Afribase get deploy, crash and log signals without any code. Add the browser agent for errors and UX signals.
+
+## Add the browser agent
+
+```bash
+npm install @afribase/afribase-js
+```
+
+```ts
+import { initWatch } from '@afribase/afribase-js';
+
+const watch = initWatch({
+  key: 'abw_your_ingest_key',
+  endpoint: 'https://api.useafribase.app/watch/ingest',
+  release: '1.4.2',            // optional: ties findings to a release
+  environment: 'production',   // optional
+  sampleRate: 1,               // optional: 0..1, applies to errors
+  user: () => currentUser?.id, // optional: hashed on the server
+  ux: true,                    // optional: UX signals, on by default
+});
+
+// Report a handled error with context
+try {
+  await pay();
+} catch (err) {
+  watch.captureError(err, { screen: 'checkout' });
+}
+```
+
+The ingest key is write-only: it can only send events, so it is safe in browser code. `watch.flush()` sends queued events now; `watch.stop()` detaches the agent. Outside a browser, `initWatch` does nothing.
+
+### What it captures
+
+- Uncaught errors and unhandled promise rejections, `console.error`.
+- `fetch` responses with status 500 or above, and network failures.
+- A slow initial page load (over 4 seconds).
+- Breadcrumbs: navigation, clicks (as element descriptions) and console errors, attached to each error.
+- **UX signals** (unless `ux: false`):
+
+| Signal | Rule |
+| --- | --- |
+| `rage_click` | 3 or more clicks on the same element within about 1 second |
+| `dead_click` | A click with no DOM change, navigation or request within 1 second |
+| `form_abandon` | A form left after typing; reports the form and the last field, by name, id or label only |
+| `error_after_action` | An error within 2 seconds of a click |
+| `nav_loop` | A→B→A→B within 30 seconds |
+| `slow_interaction` | An interaction that takes over 500 ms |
+
+<Callout title="Privacy">The agent never records typed text, input values or session video. URLs are sent without query strings. On the server, secrets (API keys, tokens, connection strings), emails and phone numbers are masked before anything is stored or shown, including in prompts sent to Base1.</Callout>
+
+Events are batched (every 5 seconds or 20 events) and sent with `keepalive`, and on page hide with `sendBeacon`.
+
+### Sending events from other platforms
+
+Any backend can post to the same endpoint with the key in the `X-Watch-Key` header (or `?key=`):
+
+```bash
+curl -X POST 'https://api.useafribase.app/watch/ingest' \
+  -H "X-Watch-Key: abw_your_ingest_key" \
+  -H "Content-Type: application/json" \
+  -d '{"events": [{"kind": "error", "message": "Payment webhook failed", "url": "/api/paystack/webhook", "status": 500, "environment": "production", "timestamp": "2026-11-20T10:00:00Z"}]}'
+```
+
+Up to 50 events per request and 256 KB per body. Kinds accepted from clients: `error`, `http`, `slow`, `uptime`, `log`, `ux`.
+
+## Findings
+
+A finding opens only once a signal is real enough, to keep noise down:
+
+| Signal | Opens a finding after |
+| --- | --- |
+| Errors and failed requests | 3 occurrences or 2 users within 24 hours |
+| A secret committed to the repository | Immediately (the value is stored masked) |
+| Failed deploy, crash loop, out of memory | 1 event |
+| Most UX signals | 5 events across 3 or more sessions |
+
+Each finding has a **kind** (`bug`, `regression`, `performance`, `ux`, `security`, `cost`), a **confidence** (`low`, `medium`, `high`) and a trend. Titles read like *"Publishing fails since Tuesday's deploy (a3f12c9) in src/posts/posts.service.ts"*.
+
+## Fixes and approval
+
+From a finding, choose **Propose fix**. Base1 opens a pull request with the change and an explanation. What happens next depends on the target's **autonomy level**:
+
+| Level | Name | Behaviour |
+| --- | --- | --- |
+| 1 | Explain | Findings only |
+| 2 | Propose | Fixes arrive as pull requests; you merge them on GitHub |
+| 3 | Ship on approval (default) | **Approve** merges, deploys and verifies |
+| 4 | Auto-fix | Fix sessions start by themselves for the kinds you choose (bug, performance), within a daily budget (default 5). Each still waits for approval |
+
+For apps hosted on Afribase, a fix can get a **preview deploy**: a temporary copy of the app on the fix branch (it shares the project database; migrations are not run). Previews are removed on reject, after verification, or after 24 hours.
+
+After a fix is deployed, Watch compares the 30 minutes after with the 30 minutes before. If the problem did not go down, the fix is marked `regressed` and a **rollback** is offered. Rollbacks only run when you click them.
+
+## Deploy modes
+
+How an approved fix reaches production:
+
+| Mode | What Approve does |
+| --- | --- |
+| `ci` (default) | Merges the pull request; your own CI/CD deploys it |
+| `afribase` | Merges and redeploys the linked Afribase app |
+| `ssh` | Merges, then runs your deploy command on your server over SSH |
+
+For SSH, enter the host, port, user and the command to run (for example `cd /srv/shop && git pull && docker compose up -d --build`). Afribase generates a key pair; add the public key to the server's `~/.ssh/authorized_keys`, then use **Test connection**. The server's host key is pinned on first connection. A deploy command may run for up to 20 minutes.
+
+## Pull request reviews
+
+Optionally, Watch comments once on each new pull request in the watched repository with the features, flows and routes it touches, open findings in those files, the share of traffic on those routes and a risk level. It never approves, requests changes or merges. Turn it on in the target settings.

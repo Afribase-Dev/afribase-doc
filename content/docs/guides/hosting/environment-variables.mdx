@@ -1,0 +1,84 @@
+---
+title: Environment variables and secrets
+description: Configure apps with environment variables, secret values and secret files, and see what Afribase injects for you.
+---
+
+## Set variables
+
+Open the app's **Environment** tab. Add variables one at a time, or paste a whole `.env` file. Mark a value **secret** to hide it in the dashboard and API until someone explicitly reveals it. All values are encrypted at rest.
+
+Changes take effect on the **next deploy**. Because variables are not part of the build cache key, the redeploy reuses the existing image.
+
+<Tabs items={['CLI', 'curl']}>
+<Tab value="CLI">
+
+```bash
+afribase apps env set --app <app-id> --key PAYSTACK_SECRET_KEY --value sk_test_your_key --secret
+afribase apps env list --app <app-id>
+afribase apps env unset --app <app-id> --key PAYSTACK_SECRET_KEY
+```
+
+</Tab>
+<Tab value="curl">
+
+```bash
+curl -X PUT "https://api.useafribase.app/api/projects/<project-id>/apps/<app-id>/env" \
+  -H "Authorization: Bearer <your-access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{"key": "PAYSTACK_SECRET_KEY", "value": "sk_test_your_key", "isSecret": true}'
+
+# Up to 200 at once
+curl -X PUT "https://api.useafribase.app/api/projects/<project-id>/apps/<app-id>/env/bulk" \
+  -H "Authorization: Bearer <your-access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{"vars": [{"key": "LOG_LEVEL", "value": "info"}, {"key": "NODE_ENV", "value": "production"}]}'
+```
+
+</Tab>
+</Tabs>
+
+## Secret files
+
+Some tools want a file, not a variable (a Firebase service account JSON, a TLS key). Upload it under **Environment → Secret files**; it is mounted read-only at `/etc/secrets/<filename>` on the next deploy.
+
+## Injected variables
+
+Every app container gets these automatically. Your own variables are applied last, so you can override any of them.
+
+| Variable | Value |
+| --- | --- |
+| `PORT` | The port your app should listen on |
+| `AFRIBASE_URL` | The project URL, `https://<ref>.afribase.dev` |
+| `AFRIBASE_ANON_KEY` | The project's `anon` key |
+| `AFRIBASE_SERVICE_ROLE_KEY`, `AFRIBASE_SERVICE_KEY` | The project's `service_role` key |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SERVICE_KEY` | The same values under Supabase names, so Supabase-based code runs unchanged |
+| `DATABASE_URL`, `DIRECT_URL` | Postgres connection string for the project database |
+| `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE` | The same connection, split up |
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`, `DB_DATABASE` | The same connection, common framework names |
+| `AFRIBASE_INTERNAL_REST_URL`, `AFRIBASE_INTERNAL_AUTH_URL`, `AFRIBASE_INTERNAL_STORAGE_URL`, `AFRIBASE_INTERNAL_REALTIME_URL` | Private URLs of the project services, reachable only from inside the platform |
+| `REDIS_URL`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | Only when the app has the [Redis add-on](/docs/guides/redis) |
+
+```ts
+import { createClient } from '@afribase/afribase-js';
+
+// Server code in a deployed app: no keys in your repository.
+const afribase = createClient(process.env.AFRIBASE_URL!, process.env.AFRIBASE_SERVICE_ROLE_KEY!, {
+  persistSession: false,
+});
+```
+
+## Project config store
+
+Separate from app variables, each project has a small key-value **config store** for non-secret settings shared across tools:
+
+```bash
+afribase env set --key FEATURE_FLAGS --value '{"newCheckout": true}' --description "Feature toggles"
+afribase env list
+afribase env delete --key FEATURE_FLAGS
+```
+
+These values are not injected into apps automatically.
+
+## Do not commit secrets
+
+Keep keys out of git. If a secret was ever committed, rotate it at the provider, then update the variable here.

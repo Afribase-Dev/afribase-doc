@@ -1,0 +1,86 @@
+---
+title: Deploy from git
+description: Connect a GitHub repository and Afribase builds and deploys your app on every push.
+---
+
+Afribase hosts web services, background workers and cron jobs inside your project. Push to your branch and a new version is built, health-checked and switched in with no downtime.
+
+## Create an app
+
+Open your project, go to **Hosting → Apps → New app** and pick a source:
+
+| Source | When to use it |
+| --- | --- |
+| **Git Provider** | Your repository is on GitHub. Install the Afribase GitHub App on the repositories you want; private repositories work, and pushes trigger deploys. |
+| **Public Git Repository** | A public repository URL. It is cloned without credentials and **must contain a Dockerfile**. |
+| **Existing Image** | A prebuilt container image reference. |
+
+Then set:
+
+- **Branch** (default `main`) and **root directory** for monorepos.
+- **Build**: use your **Dockerfile**, or pick a runtime and let Afribase generate one (see [Builds](/docs/guides/hosting/builds)). Optional build, start and pre-deploy commands.
+- **Instance type**: memory and CPU. Larger sizes need a larger plan.
+- **Port** your app listens on (default `8080`, also passed to the app as `PORT`) and the **health check path** (default `/`).
+- **Auto-deploy**: deploy on every push to the branch (on by default).
+
+The first deploy starts right away. When it is live the app is served at `https://<app>-<id>.afribase.dev`, and you can add [custom domains](/docs/guides/domains).
+
+### From the CLI
+
+```bash
+afribase apps create --name api \
+  --repo https://github.com/acme/api \
+  --branch main \
+  --port 3000
+
+afribase apps deploy --app <app-id> --wait   # exits non-zero if the deploy fails
+```
+
+See [CLI](/docs/guides/cli#apps) for every flag.
+
+## App types
+
+| Type | What runs |
+| --- | --- |
+| `web` | An HTTP server. Gets a URL and health checks. |
+| `worker` | A long-running process with no public URL (queues, bots). |
+| `cron` | A command run on a cron schedule. |
+
+## What a deploy does
+
+1. **Clone** the commit (or pull the image).
+2. **Build** with your Dockerfile or a generated one. Unchanged steps come from the [build cache](/docs/guides/hosting/builds#build-cache).
+3. **Pre-deploy command**, if set (for example database migrations). If it fails, the deploy fails.
+4. **Start** the new container next to the old one, with your [environment variables](/docs/guides/hosting/environment-variables).
+5. **Health check**: Afribase requests `http://<container>:<port><health path>` until it answers with any status below 500, for up to 120 seconds. An early exit or repeated restarts fail the deploy at once with the last log lines.
+6. **Switch traffic** to the new container. The old one keeps running for a short grace period, then stops.
+
+If any step fails, the previous version keeps serving.
+
+### Deploy statuses
+
+| Status | Meaning |
+| --- | --- |
+| `queued` | Waiting for a build slot |
+| `building` | Cloning and building |
+| `deploying` | Starting and health-checking the new version |
+| `live` | Serving traffic |
+| `failed` | Build, pre-deploy or health check failed; previous version still live |
+| `canceled` | Stopped before going live |
+| `superseded` | Was live; replaced by a newer deploy |
+
+Each deploy records its trigger: `push`, `manual` or `rollback`.
+
+## Persistent disk
+
+Apps are stateless by default: the filesystem is rebuilt on every deploy. Enable a **disk** in the app settings (mount path and 1-100 GB) for data that must survive deploys. Prefer the project database or storage when you can.
+
+## Web shell
+
+The **terminal** tab on an app opens a shell inside the running container from your browser. From your own terminal, add your SSH key with `afribase ssh-keys add` and run `afribase ssh <app>`.
+
+## Next
+
+- [Builds and build cache](/docs/guides/hosting/builds)
+- [Environment variables and secrets](/docs/guides/hosting/environment-variables)
+- [Logs and rollbacks](/docs/guides/hosting/logs-and-rollbacks)

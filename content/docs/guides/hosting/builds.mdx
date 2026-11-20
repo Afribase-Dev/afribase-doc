@@ -1,0 +1,60 @@
+---
+title: Builds
+description: How Afribase turns your repository into a running app - Dockerfiles, runtime detection, build cache and limits.
+---
+
+## Dockerfile first
+
+If your repository (or the root directory you set) has a `Dockerfile`, it is built exactly as written. Set a different path with the **Dockerfile** field (`dockerfilePath` in the API).
+
+## Runtime detection
+
+Without a Dockerfile, Afribase looks for marker files and **generates a Dockerfile** for you. The first match wins:
+
+| Marker file | Runtime | Default start command | Default port |
+| --- | --- | --- | --- |
+| `deno.json`, `deno.jsonc` | Deno | `deno task start` | 8000 |
+| `pubspec.yaml` | Flutter web (or Dart for a server app) | static files | 80 |
+| `package.json` | Node.js (npm, pnpm, yarn or bun, from the lockfile) | `npm start` | 3000 |
+| `go.mod` | Go | `./app` | 8080 |
+| `requirements.txt`, `pyproject.toml`, `Pipfile` | Python (uv, poetry, pipenv or pip) | `gunicorn app:app` | 8000 |
+| `Gemfile` | Ruby | `bundle exec rackup -p 8080 -o 0.0.0.0` | 8080 |
+| `composer.json`, `index.php` | PHP (php-fpm) | | 8080 |
+| `pom.xml`, `build.gradle(.kts)` | Java | `java -jar app.jar` | 8080 |
+| `Cargo.toml` | Rust | `./app` | 8080 |
+| `mix.exs` | Elixir | `MIX_ENV=prod mix run --no-halt` | 4000 |
+| `*.csproj`, `*.sln`, `*.fsproj` | .NET | `dotnet <entry>` | 8080 |
+| `index.html` | Static site | | 80 |
+
+Language versions are read from the usual places: `.nvmrc` or `engines` in `package.json`, `runtime.txt` or `requires-python`, the `go` line of `go.mod`, `rust-toolchain.toml`, `global.json`, and so on.
+
+Override any of it per app: **runtime** (`docker`, `node`, `python`, `go`, `ruby`, `php`, `java`, `rust`, `dotnet`, `elixir`, `deno`, `flutter`, `dart`, `static`), **build command**, **start command**, **root directory**.
+
+<Callout>Your app must listen on `0.0.0.0` and on the port in `PORT`. Listening on `localhost` only is the most common cause of a failed health check.</Callout>
+
+## Monorepos
+
+Set the **root directory** to the app's folder. Use **included paths** and **ignored paths** so that pushes touching only other folders do not redeploy this app.
+
+## Build cache
+
+Builds are incremental:
+
+- Each build step is cached by a key derived from its inputs, so if your lockfile has not changed, the dependency install step is reused and only your code is rebuilt.
+- Base images are kept once per server and shared.
+- System packages (apt, apk) and Python packages are fetched through a shared package cache.
+- If a commit was already built with the same settings, the existing image is reused and the deploy skips the build entirely. Environment variables are not part of that key, so changing a variable redeploys without rebuilding.
+
+These caching layers apply to apps built by **Mosi**, Afribase's own build and run engine; other apps use standard Docker layer caching.
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Build timeout | 30 minutes |
+| Build memory / CPU | 4 GB / 3 vCPU |
+| Health check timeout | 120 seconds |
+| Build minutes per month | by plan: 300 (Free), 1,000 (Basic), 5,000 (Pro), 15,000 (Team) |
+| App memory / CPU | 512 MB / 0.5 vCPU on Free, more on paid plans |
+
+Builds queue when the build servers are busy; the deploy shows `queued` until a slot is free.

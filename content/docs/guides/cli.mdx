@@ -1,0 +1,124 @@
+---
+title: CLI
+description: Install the afribase CLI and manage projects, databases, functions and apps from your terminal.
+---
+
+One binary, two names: run it as `afribase` for the platform CLI, or as `base1` for the [Base1 terminal agent](/docs/guides/base1#in-your-terminal). The installer sets up both.
+
+## Install
+
+<Tabs items={['macOS / Linux', 'Windows']}>
+<Tab value="macOS / Linux">
+
+```bash
+curl -fsSL https://api.useafribase.app/cli/install.sh | sh
+```
+
+Installs to `~/.local/bin` (override with `BASE1_INSTALL_DIR`) and checks the SHA-256 of the download.
+
+</Tab>
+<Tab value="Windows">
+
+```powershell
+irm https://api.useafribase.app/cli/install.ps1 | iex
+```
+
+Installs `afribase.exe` and `base1.exe` to `%LOCALAPPDATA%\Afribase\bin` and adds it to your PATH. 64-bit only.
+
+</Tab>
+</Tabs>
+
+Builds exist for macOS (Apple silicon and Intel), Linux (amd64, arm64) and Windows (amd64). Update with `base1 update`; check with `afribase version`.
+
+## Log in
+
+```bash
+afribase login
+```
+
+The CLI shows a code and opens the browser, where you approve the device while signed in to the dashboard. Alternatives: `afribase login --email-code` (one-time code by email) or `afribase login --password`. Credentials are stored in `~/.afribase/config.yaml`; `afribase logout` deletes them.
+
+For CI, set `AFRIBASE_ACCESS_TOKEN` (and optionally `AFRIBASE_API_URL`, `AFRIBASE_PROJECT_ID`) instead of logging in.
+
+## Link a project
+
+Most commands act on a project. Link one so you do not have to pass `--project` every time:
+
+```bash
+afribase projects list
+afribase link <project-id>
+```
+
+Create projects in the dashboard (**Projects → New project**).
+
+## Database
+
+```bash
+afribase migration new <name>         # create afribase/migrations/<version>_<name>.sql
+afribase migration list               # local files vs applied migrations
+afribase db push [--dry-run]          # apply pending local migrations
+afribase db pull [--name remote_schema]
+afribase db seed                      # run afribase/seed.sql
+afribase db migrations                # list applied migrations
+afribase db apply --name <name> --sql "..."  [--down-sql "..."]   # or --file / --down-file
+afribase db rollback                  # needs down SQL on the last migration
+afribase migration repair <version> --status applied|reverted
+```
+
+## Apps
+
+```bash
+afribase apps list
+afribase apps create --name api --repo https://github.com/acme/api --branch main \
+  [--root-dir services/api] [--dockerfile Dockerfile] [--runtime node] \
+  [--build-command "npm run build"] [--start-command "npm start"] \
+  [--port 3000] [--health-check /healthz] [--no-auto-deploy]
+afribase apps create --name worker --image ghcr.io/acme/worker:1.2.0
+afribase apps deploy --app <app> [--commit <sha>] [--wait]
+afribase apps deploys --app <app>
+afribase apps rollback --app <app> --deploy <deploy-id>
+afribase apps logs --app <app> [--tail 100]
+afribase apps env list --app <app>
+afribase apps env set --app <app> --key KEY --value VALUE [--secret]
+afribase apps env unset --app <app> --key KEY
+afribase apps delete --app <app> [--yes]
+```
+
+`--app` takes the app id or slug. `apps deploy --wait` waits until the deploy is `live`, `failed` or `canceled` and exits non-zero on failure, which is handy in CI.
+
+## SSH into an app
+
+```bash
+afribase ssh-keys add ~/.ssh/id_ed25519.pub --name laptop
+afribase ssh <app>                    # interactive shell
+afribase ssh <app> -- ls /app         # run one command
+afribase ssh-keys list
+afribase ssh-keys remove <key-id>
+```
+
+## Edge functions
+
+```bash
+afribase functions list
+```
+
+Deploy and delete functions from the dashboard or the API; see [Edge Functions](/docs/guides/edge-functions#deploy).
+
+## Project config and jobs
+
+```bash
+afribase env list
+afribase env set --key KEY --value VALUE [--description "..."]
+afribase env delete --key KEY
+
+afribase jobs list [--queue default] [--status <status>]
+afribase jobs enqueue --name send-report --payload '{"week": 47}' [--queue default]
+afribase jobs retry --job-id <id>
+afribase jobs cancel --job-id <id>
+```
+
+## Global behaviour
+
+- `--project <id>` overrides the linked project on any project command.
+- Access tokens refresh automatically.
+- Set `NO_COLOR=1` to disable colours.

@@ -1,0 +1,55 @@
+---
+title: Custom domains
+description: Serve an app on your own domain with automatic TLS, and buy domains through Afribase.
+---
+
+Every app gets a URL like `https://<app>-<id>.afribase.dev`. Add your own domain to serve it as, for example, `www.example.com`.
+
+<Callout>Custom domains need a paid plan (Basic or above). See [Billing and limits](/docs/platform/billing-and-limits).</Callout>
+
+## Add a domain
+
+1. Open the project's **Custom Domains** page and choose **Add domain**.
+2. Enter the domain and pick the app it should serve.
+3. Add the DNS records Afribase shows you at your DNS provider. Type the **Host** exactly as shown; most providers add your zone name themselves.
+
+| Type | Host | Value | Purpose |
+| --- | --- | --- | --- |
+| `TXT` | `_afribase-verify.www` | `afribase-verify=<code>` | Proves you own the domain |
+| `CNAME` | `www` | `<app>-<id>.afribase.dev` | Points the domain at your app |
+
+Use the exact values from the dashboard; the code is unique per domain.
+
+4. Click **Verify**. Afribase also re-checks pending domains in the background, so it turns active on its own once DNS has propagated (usually minutes, sometimes a few hours).
+
+The domain status goes `pending → verified → active`; `failed` comes with the last error from the check (`lastCheckError`).
+
+## HTTPS
+
+Certificates are issued and renewed automatically once the CNAME points at Afribase. There is nothing to upload. TLS 1.2 is the minimum.
+
+## Apex domains (example.com)
+
+DNS does not allow a CNAME on the bare domain. For `example.com`, Afribase asks for an **A record** pointing at its address, which redirects visitors to `www.example.com`. A `www` domain is created for you and shares the same TXT verification. Serve your app on `www` and let the apex redirect.
+
+## From the API
+
+```bash
+curl -X POST "https://api.useafribase.app/api/projects/<project-id>/domains" \
+  -H "Authorization: Bearer <your-access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{"domain": "www.example.com", "appId": "<app-id>"}'
+
+curl -X POST "https://api.useafribase.app/api/projects/<project-id>/domains/<domain-id>/verify" \
+  -H "Authorization: Bearer <your-access-token>"
+```
+
+The response includes the DNS records to create and flags such as `txtVerified` and `cnameVerified`.
+
+## Buy a domain
+
+The **Domains** page of your Krew searches for available domains and registers them. Payment goes through Flutterwave checkout (card, bank transfer or USSD) in the same flow; registrations run from 1 to 10 years. Some TLDs show "Coming soon" and cannot be bought yet.
+
+Domains you register through Afribase get a DNS editor (A, AAAA, CNAME, MX, TXT). Saving replaces every record on the domain, so include the records you want to keep.
+
+A public DNS lookup tool is available at [useafribase.app/domains/dns-lookup](https://useafribase.app/domains/dns-lookup).

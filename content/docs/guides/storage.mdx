@@ -1,0 +1,92 @@
+---
+title: Storage
+description: Store files in buckets and serve them with public or signed URLs.
+---
+
+Storage keeps files in **buckets** inside your project, at `https://<ref>.afribase.dev/storage/v1`. Access to private buckets follows the user's token and your storage policies.
+
+## Buckets
+
+Create buckets under **Storage** in the dashboard, or from a server:
+
+```ts
+await admin.storage.createBucket('avatars', {
+  public: true,
+  fileSizeLimit: 5 * 1024 * 1024,        // bytes
+  allowedMimeTypes: ['image/png', 'image/jpeg'],
+});
+```
+
+- **Public** buckets serve every object to anyone with the URL.
+- **Private** buckets (the default) need a signed URL or an authorised request.
+- The default per-file limit for a bucket is 50 MB. Your plan caps uploads at 50 MB (Free) up to 5 GB (Enterprise).
+
+## Upload
+
+<Tabs items={['JavaScript', 'Flutter', 'curl']}>
+<Tab value="JavaScript">
+
+```ts
+const file = input.files[0];
+const { data, error } = await afribase.storage
+  .from('avatars')
+  .upload(`${userId}/avatar.png`, file, { contentType: file.type, upsert: true });
+// data.fullPath === 'avatars/<userId>/avatar.png'
+```
+
+</Tab>
+<Tab value="Flutter">
+
+```dart
+await afribase.storage
+    .from('avatars')
+    .upload('$userId/avatar.png', bytes, contentType: 'image/png', upsert: true);
+```
+
+</Tab>
+<Tab value="curl">
+
+```bash
+curl -X POST 'https://your-project-ref.afribase.dev/storage/v1/object/avatars/user-1/avatar.png' \
+  -H "apikey: your-anon-key" \
+  -H "Authorization: Bearer <user-access-token>" \
+  -H "Content-Type: image/png" \
+  -H "x-upsert: true" \
+  --data-binary @avatar.png
+```
+
+</Tab>
+</Tabs>
+
+## Download and serve
+
+```ts
+// Public bucket: a stable URL, no request needed
+const { data } = afribase.storage.from('avatars').getPublicUrl('user-1/avatar.png');
+console.log(data.publicUrl);
+
+// Private bucket: a link valid for 60 seconds (maximum 7 days)
+const { data: signed } = await afribase.storage
+  .from('invoices')
+  .createSignedUrl('2026/inv-001.pdf', 60);
+
+// Download the bytes
+const { data: blob } = await afribase.storage.from('invoices').download('2026/inv-001.pdf');
+```
+
+<Callout type="warn">
+  The Flutter `createSignedUrl(path, expiresIn: 60)` returns the signed **path** as sent by the server. Prefix it with `https://<ref>.afribase.dev/storage/v1` before using it.
+</Callout>
+
+## Manage files
+
+```ts
+const bucket = afribase.storage.from('avatars');
+
+await bucket.list('user-1', { limit: 100, sortBy: { column: 'name', order: 'asc' } });
+await bucket.move('user-1/old.png', 'user-1/new.png');
+await bucket.copy('user-1/new.png', 'archive/new.png');
+await bucket.remove(['user-1/new.png']);
+```
+
+`emptyBucket(id)` and `deleteBucket(id)` are on `afribase.storage`.

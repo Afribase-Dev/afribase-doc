@@ -1,0 +1,52 @@
+---
+title: Email
+description: Send transactional email from your app, with or without dashboard templates.
+---
+
+Each project can send transactional email (receipts, notifications, invitations) through its email endpoint:
+
+```text
+POST https://<project-ref>.afribase.dev/email/v1/<project-ref>/send
+GET  https://<project-ref>.afribase.dev/email/v1/<project-ref>/templates
+```
+
+Configure the sender and SMTP settings, and create templates, under **Authentication → Configuration** (SMTP and email templates).
+
+<Tabs items={['JavaScript', 'Flutter']}>
+<Tab value="JavaScript">
+
+```ts
+await afribase.email.send({
+  to: 'ada@example.com',
+  template_id: 'order-shipped',
+  template_vars: { name: 'Ada', order: 'A-1042' },
+});
+
+await afribase.email.send({
+  to: 'ada@example.com',
+  subject: 'Your receipt',
+  html: '<p>Thanks for your order.</p>',
+  from: 'shop@example.com',
+  from_name: 'Example Shop',
+});
+```
+
+</Tab>
+<Tab value="Flutter">
+
+```dart
+await afribase.email.send(
+  to: 'ada@example.com',
+  templateId: 'order-shipped',
+  templateVars: {'name': 'Ada', 'order': 'A-1042'},
+);
+```
+
+</Tab>
+</Tabs>
+
+List templates with `afribase.email.listTemplates()`.
+
+<Callout type="warn" title="Send from a server">
+  Call the email API from trusted code (your server or an edge function) using a client created with the `service_role` key, for example `createClient(process.env.AFRIBASE_URL, process.env.AFRIBASE_SERVICE_ROLE_KEY)`. Do not send email straight from a browser or mobile app.
+</Callout>

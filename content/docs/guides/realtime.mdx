@@ -1,0 +1,130 @@
+---
+title: Realtime
+description: Broadcast messages, share presence and listen to database changes over WebSockets.
+---
+
+<Callout title="Beta" type="warn">
+  Realtime is in beta. The server is stable, but the SDK realtime clients are still being validated against it. If something does not arrive, check that realtime is enabled for the project and that you connect through the `<ref>.afribase.dev` URL, then tell us through the dashboard's support link.
+</Callout>
+
+Realtime runs the Supabase realtime server (Phoenix channels) for each project:
+
+```text
+wss://<project-ref>.afribase.dev/realtime/v1/websocket?apikey=<anon-key>&vsn=1.0.0
+```
+
+It only works on the project subdomain, not on the older `api.useafribase.app/p/<slug>` URLs.
+
+## Enable it
+
+Realtime is **off** for new projects. Turn it on in **Project Settings** (services). Replay of recent events, retention (60 minutes by default, up to 7 days) and a per-second event cap (100 by default) are set through the realtime config API (`GET/PUT /api/projects/<id>/realtime/config`).
+
+## Channels
+
+Clients join named **channels**. A channel can carry three kinds of events.
+
+### Broadcast
+
+Low-latency messages between clients, for cursors, typing indicators or game state.
+
+<Tabs items={['JavaScript', 'Flutter']}>
+<Tab value="JavaScript">
+
+```ts
+const room = afribase
+  .channel('room-1')
+  .on('broadcast', { event: 'cursor' }, ({ payload }) => moveCursor(payload))
+  .subscribe();
+
+room.send({ type: 'broadcast', event: 'cursor', payload: { x: 120, y: 48 } });
+```
+
+</Tab>
+<Tab value="Flutter">
+
+```dart
+final room = afribase.channel('room-1')
+  ..onBroadcast('cursor', (payload) => moveCursor(payload))
+  ..subscribe();
+
+room.sendBroadcast('cursor', {'x': 120, 'y': 48});
+```
+
+</Tab>
+</Tabs>
+
+### Presence
+
+Track who is online in a channel.
+
+<Tabs items={['JavaScript', 'Flutter']}>
+<Tab value="JavaScript">
+
+```ts
+const room = afribase
+  .channel('room-1')
+  .on('presence', { event: 'sync' }, () => render(room.presenceState_()))
+  .on('presence', { event: 'join' }, ({ joins }) => console.log('joined', joins))
+  .on('presence', { event: 'leave' }, ({ leaves }) => console.log('left', leaves))
+  .subscribe();
+
+room.track({ user: 'ada', online_at: new Date().toISOString() });
+```
+
+</Tab>
+<Tab value="Flutter">
+
+```dart
+final room = afribase.channel('room-1')
+  ..onPresenceSync((state) => render(state))
+  ..onPresenceJoin((p) => print('joined $p'))
+  ..onPresenceLeave((p) => print('left $p'))
+  ..subscribe();
+
+room.track({'user': 'ada'});
+```
+
+</Tab>
+</Tabs>
+
+### Database changes
+
+Receive inserts, updates and deletes on a table. Row level security applies to what each client can see.
+
+<Tabs items={['JavaScript', 'Flutter']}>
+<Tab value="JavaScript">
+
+```ts
+afribase
+  .channel('orders')
+  .on(
+    'postgres_changes',
+    { event: 'INSERT', schema: 'public', table: 'orders', filter: 'status=eq.paid' },
+    (payload) => console.log(payload.new),
+  )
+  .subscribe();
+```
+
+</Tab>
+<Tab value="Flutter">
+
+```dart
+afribase.channel('orders')
+  ..onPostgresChanges(
+    event: 'INSERT',
+    schema: 'public',
+    table: 'orders',
+    filter: 'status=eq.paid',
+    callback: (payload) => print(payload),
+  )
+  ..subscribe();
+```
+
+</Tab>
+</Tabs>
+
+`event` is `INSERT`, `UPDATE`, `DELETE` or `*`.
+
+## Clean up
+
+Call `channel.unsubscribe()` when a screen closes, or `afribase.removeAllChannels()` (JS) / `afribase.removeChannel(channel)` (Flutter).

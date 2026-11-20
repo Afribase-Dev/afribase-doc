@@ -1,0 +1,106 @@
+---
+title: Edge Functions
+description: Run server-side TypeScript on Deno next to your project's data.
+---
+
+Edge functions are small Deno programs that run alongside your project. Use them for webhooks, payment callbacks, calls to third-party APIs with secret keys, or any logic that should not run in the browser.
+
+Each function runs in its own Deno container (Supabase edge-runtime) and is reachable at:
+
+```text
+https://<project-ref>.afribase.dev/functions/v1/<function-slug>
+```
+
+## Write a function
+
+```ts title="index.ts"
+Deno.serve(async (req) => {
+  const { name } = await req.json().catch(() => ({ name: 'world' }));
+  return new Response(JSON.stringify({ message: `Hello, ${name}!` }), {
+    headers: { 'Content-Type': 'application/json' },
+  });
+});
+```
+
+## Deploy
+
+**From the dashboard:** open **Hosting → Edge Functions**, create a function, paste or edit the code and deploy. The entry file defaults to `index.ts`. Deployments and logs are listed per function.
+
+**From the API:** send the source base64-encoded in `body`:
+
+```bash
+curl -X POST "https://api.useafribase.app/api/projects/<project-id>/functions" \
+  -H "Authorization: Bearer <your-access-token>" \
+  -H "Content-Type: application/json" \
+  -d "{\"name\": \"hello-world\", \"entryPoint\": \"index.ts\", \"verifyJwt\": true, \"body\": \"$(base64 < index.ts | tr -d '\n')\"}"
+```
+
+| Field | Default | Notes |
+| --- | --- | --- |
+| `name` | required | 1-100 characters |
+| `slug` | from `name` | Used in the URL |
+| `entryPoint` | `index.ts` | |
+| `verifyJwt` | `true` | Passed to the function as `VERIFY_JWT` |
+| `body` | | Source code, base64 |
+| `importMap` | | Import map JSON, base64 |
+
+Update a function with `PUT /api/projects/<project-id>/functions/<function-id>` and the same `body`/`importMap`/`verifyJwt` fields.
+
+## Invoke
+
+<Tabs items={['JavaScript', 'Flutter', 'curl']}>
+<Tab value="JavaScript">
+
+```ts
+const { data, error } = await afribase.functions.invoke('hello-world', {
+  body: { name: 'Ada' },
+});
+```
+
+</Tab>
+<Tab value="Flutter">
+
+```dart
+final res = await afribase.functions.invoke('hello-world', body: {'name': 'Ada'});
+```
+
+</Tab>
+<Tab value="curl">
+
+```bash
+curl -X POST 'https://your-project-ref.afribase.dev/functions/v1/hello-world' \
+  -H "apikey: your-anon-key" \
+  -H "Authorization: Bearer your-anon-key" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "Ada"}'
+```
+
+</Tab>
+</Tabs>
+
+## Environment
+
+These variables are available through `Deno.env.get()`:
+
+| Variable | Value |
+| --- | --- |
+| `SUPABASE_URL` | Internal URL of your project's REST API (the PostgREST root, so tables are at `${SUPABASE_URL}/<table>`, without `/rest/v1`) |
+| `SUPABASE_ANON_KEY` | The project's `anon` key |
+| `SUPABASE_SERVICE_ROLE_KEY` | The project's `service_role` key |
+| `SUPABASE_DB_URL` | A Postgres connection string for the project database |
+| `VERIFY_JWT` | `true` or `false` |
+
+```ts
+Deno.serve(async () => {
+  const url = Deno.env.get('SUPABASE_URL');
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  const res = await fetch(`${url}/products?select=id,name&limit=5`, {
+    headers: { apikey: key, Authorization: `Bearer ${key}` },
+  });
+  return new Response(await res.text(), { headers: { 'Content-Type': 'application/json' } });
+});
+```
+
+## Limits
+
+The number of functions per project depends on your plan: 10 on Free, 50 on Basic, 100 on Pro, 300 on Team. See [Billing and limits](/docs/platform/billing-and-limits).
