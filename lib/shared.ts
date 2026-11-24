@@ -8,7 +8,7 @@ export const docsRoute = '/docs';
 export const docsImageRoute = '/og/docs';
 
 // "Edit this page" target. The docs repo has not been pushed anywhere yet:
-// set these once it has a home (see REPORT.md).
+// set these once it has a home.
 export const gitConfig = {
   user: process.env.NEXT_PUBLIC_DOCS_REPO_OWNER ?? 'Altris-Product-Systems',
   repo: process.env.NEXT_PUBLIC_DOCS_REPO_NAME ?? 'afribase-docs',

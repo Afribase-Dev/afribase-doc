@@ -24,3 +24,7 @@ yarn-error.log*
 .env*.local
 .vercel
 next-env.d.ts
+# internal notes, kept local (copies in ~/afribase-docs-internal)
+/AUDIT.md
+/REPORT.md
+/content/drafts/
