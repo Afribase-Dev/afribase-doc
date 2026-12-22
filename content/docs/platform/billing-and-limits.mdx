@@ -10,18 +10,18 @@ Billing is per Krew. Every project in a Krew shares its plan. See current prices
 | | Free | Basic | Pro | Team |
 | --- | --- | --- | --- | --- |
 | Team members | 1 | 2 | 5 | 15 |
-| Projects | 3 | 20 | 50 | 150 |
+| Projects | 3 | 10 | 20 | 35 |
 | Database size | 500 MB | 4 GB | 16 GB | 64 GB |
 | Database connections | 25 | 40 | 60 | 120 |
 | Storage | 1 GB | 45 GB | 100 GB | 500 GB |
 | Max upload | 50 MB | 200 MB | 500 MB | 1 GB |
 | Bandwidth / month | 5 GB | 50 GB | 250 GB | 1 TB |
-| Auth users | 50,000 | 100,000 | 500,000 | 2,000,000 |
+| Monthly active users | 50,000 | 100,000 | 500,000 | 2,000,000 |
 | API requests / month | 500,000 | 2M | 5M | 20M |
 | Edge functions | 10 | 50 | 100 | 300 |
 | Build minutes / month | 300 | 1,000 | 5,000 | 15,000 |
 | App memory / CPU | 512 MB / 0.5 | 2 GB / 1 | 8 GB / 4 | 16 GB / 8 |
-| Custom domains | - | Yes | Yes | Yes |
+| Custom domains | 1 | Yes | Yes | Yes |
 | Database branching, SSO | - | - | Yes | Yes |
 | Backup retention | 7 days | 7 days | 14 days | 21 days |
 | Pause after inactivity | 30 days | Never | Never | Never |
@@ -33,7 +33,17 @@ Enterprise plans remove most limits and add dedicated support; contact sales fro
 
 ## Usage
 
-Each project's **Usage** page shows database, storage, bandwidth, auth users and requests against the plan. Your Krew's billing page shows the period and the plan. Hitting a hard limit returns an error that names the limit (for example `project_limit_reached`) rather than failing silently.
+Each project's **Usage** page shows database, storage, bandwidth, auth users and requests against the plan. Your Krew's billing page shows the period and the plan. Creating more than your plan includes returns an error that names the limit (for example `project_limit_reached`). Projects you already have are kept.
+
+### When a project passes a usage limit
+
+1. At 80% of a limit, the Krew's owner gets an email.
+2. At 100%, they get a second email. Nothing is refused for 7 days.
+3. After 7 days, if the project is still over:
+   - **Database or storage full:** new data is refused. Reading and deleting keep working.
+   - **Requests, bandwidth or monthly active users:** the extra use is refused until the next month.
+
+Apps hosted on a paid plan are not taken offline. Moving to a bigger plan lifts the limit, and nothing is deleted.
 
 ## Paying
 
